@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hoyLocal, momentoLocal, esFechaValida, mesDe, sumarDias, lunesDe } from '../js/fechas.js';
+import { hoyLocal, momentoLocal, esFechaValida, mesDe, sumarDias, lunesDe, periodoDe } from '../js/fechas.js';
 
 // Las pruebas corren con la zona horaria de Argentina, sea cual sea la de la computadora.
 process.env.TZ = 'America/Argentina/Buenos_Aires';
@@ -59,4 +59,12 @@ test('lunesDe: el lunes de la semana, de lunes a domingo', () => {
   assert.equal(lunesDe('2026-11-08'), '2026-11-02'); // domingo: todavía es la misma semana
   assert.equal(lunesDe('2026-11-01'), '2026-10-26'); // domingo 01/11: semana anterior
   assert.equal(lunesDe('2027-01-01'), '2026-12-28'); // cruza el año
+});
+
+
+test('periodoDe: día, semana de lunes a domingo y mes entero', () => {
+  assert.deepEqual(periodoDe('día', '2026-12-07'), { desde: '2026-12-07', hasta: '2026-12-07', dias: 1 });
+  assert.deepEqual(periodoDe('semana', '2026-12-10'), { desde: '2026-12-07', hasta: '2026-12-13', dias: 7 });
+  assert.deepEqual(periodoDe('mes', '2026-12-10'), { desde: '2026-12-01', hasta: '2026-12-31', dias: 31 });
+  assert.deepEqual(periodoDe('mes', '2028-02-15'), { desde: '2028-02-01', hasta: '2028-02-29', dias: 29 }); // bisiesto
 });

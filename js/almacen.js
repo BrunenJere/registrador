@@ -18,6 +18,9 @@ export const CLAVE_ULTIMO_RESPALDO = 'registrador:v1:ultimo-respaldo';
 export const CLAVE_GUARDADOS = 'registrador:v1:guardados';
 export const CLAVE_ALIMENTOS = 'registrador:v1:alimentos';
 
+// Los objetivos del menú de ajustes (calorías, macros, sesiones, km…). Un objeto, no una lista.
+export const CLAVE_OBJETIVOS = 'registrador:v1:objetivos';
+
 // Todas las operaciones siguen el mismo patrón: leer la lista entera, cambiarla y guardarla
 // entera. Con unos cientos de registros por mes es instantáneo, y es el patrón más simple de
 // entender: lo guardado siempre es una lista completa y coherente.
@@ -261,6 +264,42 @@ export function crearAlmacen(storage = globalThis.localStorage) {
     guardarLista(CLAVE_ALIMENTOS, alimentos);
   }
 
+  // ---------- Objetivos ----------
+
+  /**
+   * Los objetivos guardados, o null si nunca se guardaron (entonces la app usa los de S03).
+   * Si el texto está roto, lanza un error y no pisa nada.
+   *
+   * @returns {Record<string, unknown> | null}
+   */
+  function leerObjetivos() {
+    const texto = storage.getItem(CLAVE_OBJETIVOS);
+    if (texto === null) return null;
+    let objetivos;
+    try {
+      objetivos = JSON.parse(texto);
+    } catch {
+      objetivos = null;
+    }
+    if (!objetivos || typeof objetivos !== 'object' || Array.isArray(objetivos)) {
+      throw new Error('Los objetivos guardados están dañados. Volvé a escribirlos en el menú de ajustes.');
+    }
+    return objetivos;
+  }
+
+  /**
+   * Guarda los objetivos (el objeto entero).
+   *
+   * @param {Record<string, number | null>} objetivos
+   */
+  function guardarObjetivos(objetivos) {
+    try {
+      storage.setItem(CLAVE_OBJETIVOS, JSON.stringify(objetivos));
+    } catch {
+      throw new Error('No se pudieron guardar los objetivos: el celular no tiene espacio.');
+    }
+  }
+
   return {
     leerTodos,
     guardarTodos,
@@ -275,6 +314,8 @@ export function crearAlmacen(storage = globalThis.localStorage) {
     borrarGuardado,
     leerAlimentos,
     guardarAlimentos,
+    leerObjetivos,
+    guardarObjetivos,
   };
 }
 

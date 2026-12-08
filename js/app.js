@@ -2,40 +2,37 @@
 
 import { buscarAlimento, leerDecimal, leerTablaCSV, valoresPorPorciones } from './alimentos.js';
 import { crearAlmacen, pedirPersistencia } from './almacen.js';
-import { alimentosAnotados, resumenDeComida, totalesDeComida, totalesDeComidas } from './comidas.js';
-import {
-  formatearRitmo,
-  nombresDeEjercicios,
-  resumenDeSemana,
-  resumenDeSesion,
-  segundosPorKm,
-  ultimaSesionDeFuerza,
-} from './deporte.js';
+import { alimentosAnotados, resumenDeComida, totalesDeComida } from './comidas.js';
+import { formatearRitmo, nombresDeEjercicios, resumenDeSesion, segundosPorKm, ultimaSesionDeFuerza } from './deporte.js';
 import { textoDeDetalle } from './exportar.js';
-import { hoyLocal, lunesDe, momentoLocal, sumarDias } from './fechas.js';
+import { hoyLocal, lunesDe, momentoLocal, periodoDe, sumarDias } from './fechas.js';
 import { buscarGuardado, guardadosDe } from './guardados.js';
 import { leerEntero, leerMonto } from './numeros.js';
-import { descargarRespaldo, importarRespaldo, tocaRespaldo } from './respaldo.js';
-import { registrosDelDia, registrosDelPeriodo, totales, ultimoMedio } from './resumen.js';
-import { resumenDeTiempo, temasDeTiempo, tiempoPorTema } from './tiempo.js';
+import { OBJETIVOS, completarObjetivos, leerObjetivos, metaDelPeriodo } from './objetivos.js';
+import { repartoDeMacros, resumenDelPeriodo } from './panel.js';
+import { descargarRespaldo, importarRespaldo } from './respaldo.js';
+import { ultimoMedio } from './resumen.js';
+import { leerTextoDeArchivo, repararAcentosEnDatos } from './textos.js';
+import { resumenDeTiempo, temasDeTiempo } from './tiempo.js';
 import { validarComida, validarEjercicio, validarFinanza, validarTiempo } from './validar.js';
 import {
   agregarEjercicio,
   agregarItemComida,
   cargarEjercicios,
-  cargarItemsComida,
+  conectarAjustes,
   conectarFormularioDeporte,
   conectarGuardados,
   conectarMenuClase,
   dibujarConfiguracion,
+  dibujarDetalle,
   dibujarFormulario,
   dibujarFormularioComida,
   dibujarFormularioDeporte,
   dibujarFormularioTiempo,
   dibujarGuardados,
+  dibujarObjetivos,
+  dibujarPanel,
   dibujarPeriodoDetalle,
-  dibujarRegistrosDia,
-  dibujarRegistrosSemana,
   dibujarVistaRegistros,
   elegirClase,
   leerFecha,
@@ -44,9 +41,11 @@ import {
   leerFormulario,
   leerFormularioComida,
   leerFormularioDeporte,
+  leerFormularioObjetivos,
   leerFormularioTiempo,
   mostrarAviso,
   mostrarErrores,
+  mostrarErroresObjetivos,
   mostrarPestana,
   ponerFecha,
 } from './pantalla.js';
@@ -69,7 +68,7 @@ const estado = {
   editandoId: null,
   /** @type {string} la última actividad anotada, para dejarla elegida en el formulario */
   ultimaActividad: 'correr',
-  /** @type {'día' | 'semana'} qué se ve en Registros */
+  /** @type {'día' | 'semana' | 'mes'} qué se ve en Registros */
   vista: 'día',
   /** @type {'semana' | 'día'} qué se copia en Configuración */
   periodo: 'semana',
@@ -564,12 +563,13 @@ async function alCopiar() {
 /** Descargar respaldo (registros, guardados y tabla) y anotar la fecha. */
 function alDescargar() {
   try {
-    descargarRespaldo(almacen.leerTodos(), { guardados: almacen.leerGuardados(), alimentos: almacen.leerAlimentos() });
+    descargarRespaldo(almacen.leerTodos(), { guardados: almacen.leerGuardados(), alimentos: almacen.leerAlimentos(), objetivos: almacen.leerObjetivos() });
     almacen.guardarUltimoRespaldo();
   } catch (error) {
     avisarError(error);
   }
   refrescar();
+  refrescarAjustes();
 }
 
 /** Importar respaldo: une el archivo elegido con lo guardado. */
@@ -580,7 +580,7 @@ async function alImportar(/** @type {Event} */ evento) {
   if (!archivo) return;
   try {
     const r = await importarRespaldo(archivo, almacen);
-    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : ''].filter(Boolean);
+    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : '', r.objetivos ? 'los objetivos' : ''].filter(Boolean);
     mostrarAviso(
       `Importado: ${r.agregados} nuevos, ${r.actualizados} actualizados, ${r.sin_cambios} sin cambios` +
         (extras.length > 0 ? `, y ${extras.join(' y ')}.` : '.'),
@@ -590,6 +590,7 @@ async function alImportar(/** @type {Event} */ evento) {
     avisarError(error);
   }
   refrescar();
+  refrescarAjustes();
 }
 
 /** Cargar la tabla de comidas desde un CSV. Si tiene errores, no se carga nada. */
@@ -598,7 +599,8 @@ async function alCargarTabla(/** @type {Event} */ evento) {
   const archivo = entrada.files?.[0];
   entrada.value = '';
   if (!archivo) return;
-  const { alimentos, errores } = leerTablaCSV(await archivo.text());
+  // Se lee en cualquier codificación: el CSV que guarda Excel en Windows no es UTF-8.
+  const { alimentos, errores } = leerTablaCSV(leerTextoDeArchivo(new Uint8Array(await archivo.arrayBuffer())));
   if (errores.length > 0) {
     const primeros = errores.slice(0, 3).join(' ');
     const mas = errores.length > 3 ? ` Y ${errores.length - 3} más.` : '';
@@ -614,6 +616,7 @@ async function alCargarTabla(/** @type {Event} */ evento) {
     avisarError(error);
   }
   refrescar();
+  refrescarAjustes();
 }
 
 /** Borrar la tabla de comidas (las comidas ya anotadas no cambian). */
@@ -626,6 +629,7 @@ function alBorrarTabla() {
     avisarError(error);
   }
   refrescar();
+  refrescarAjustes();
 }
 
 // ---------- Dibujar ----------
@@ -638,67 +642,133 @@ const resumir = {
   comida: (/** @type {any} */ datos) => resumenDeComida(datos),
 };
 
-/** Vuelve a dibujar Registros y Configuración con los datos guardados. */
+/** Los objetivos guardados (o los de S03 si nunca se guardaron). */
+function objetivos() {
+  try {
+    return completarObjetivos(almacen.leerObjetivos());
+  } catch (error) {
+    avisarError(error);
+    return completarObjetivos(null);
+  }
+}
+
+/** Vuelve a dibujar Registros (los gráficos y la lista) con los datos guardados. */
 function refrescar() {
   const registros = leerRegistros();
-  const fecha = leerFechaRegistros() || hoyLocal();
-  const lunes = lunesDe(fecha);
-  const semana = resumenDeSemana(registros, lunes);
-  /** @param {import('./tipos.js').Registro[]} lista @param {string} clase */
-  const deClase = (lista, clase) => lista.filter((r) => r.clase === clase);
+  const hoy = hoyLocal();
+  const fecha = leerFechaRegistros() || hoy;
+  const periodo = periodoDe(estado.vista, fecha);
+  const resumen = resumenDelPeriodo(registros, periodo.desde, periodo.hasta);
 
-  if (estado.vista === 'día') {
-    const delDia = registrosDelDia(registros, fecha);
-    const plata = deClase(delDia, 'finanza');
-    const comidas = deClase(delDia, 'comida');
-    dibujarRegistrosDia({
-      plata,
-      totales: totales(plata),
-      lunes,
-      semana,
-      sesiones: deClase(delDia, 'ejercicio'),
-      tiempo: deClase(delDia, 'tiempo'),
-      comidas,
-      totalesComidas: totalesDeComidas(comidas),
-      resumir,
-      acciones,
-    });
-  } else {
-    const deLaSemana = registrosDelPeriodo(registros, lunes, sumarDias(lunes, 6));
-    const comidas = deClase(deLaSemana, 'comida');
-    dibujarRegistrosSemana({
-      lunes,
-      totales: totales(deLaSemana),
-      semana,
-      porTema: tiempoPorTema(deLaSemana),
-      totalesComidas: totalesDeComidas(comidas),
-      diasConComidas: new Set(comidas.map((r) => r.fecha)).size,
-      registros: deLaSemana,
-      resumir,
-      acciones,
-    });
+  // El deporte y el tiempo tienen objetivos por semana: en la vista de día se ve la semana de ese día.
+  const periodoSemanal = estado.vista === 'día' ? periodoDe('semana', fecha) : periodo;
+  const semanal = estado.vista === 'día' ? resumenDelPeriodo(registros, periodoSemanal.desde, periodoSemanal.hasta) : resumen;
+  // El tope de egresos es por mes: siempre se mira el mes de la fecha elegida.
+  const mes = periodoDe('mes', fecha);
+  const egresosDelMes = estado.vista === 'mes' ? resumen.plata.egresos : resumenDelPeriodo(registros, mes.desde, mes.hasta).plata.egresos;
+
+  const o = objetivos();
+  /** @type {Record<string, number | null>} */
+  const metas = {};
+  for (const { clave, por, tipo } of OBJETIVOS) {
+    // Comidas: el objetivo es por día y se compara con el día o con el promedio por día.
+    // Deporte y tiempo: la semana entera, o el mes llevado a sus días. Plata: el mes.
+    const meta = por === 'semana' ? metaDelPeriodo(o[clave], 'semana', periodoSemanal.dias) : o[clave];
+    // Las sesiones se cuentan enteras: 4 corridas por semana son 18 en un mes de 31 días, no 17,7.
+    metas[clave] = meta !== null && tipo === 'entero' ? Math.max(Math.round(meta), 1) : meta;
   }
 
+  const comidas = estado.vista === 'día' ? resumen.comidas.total : resumen.comidas.promedio;
+  dibujarPanel({
+    vista: estado.vista,
+    desde: periodo.desde,
+    hasta: periodo.hasta,
+    hoy,
+    comidas: resumen.comidas,
+    reparto: repartoDeMacros(comidas),
+    plata: resumen.plata,
+    mes: { egresos: egresosDelMes, desde: mes.desde },
+    deporte: semanal.deporte,
+    tiempo: semanal.tiempo,
+    periodoDeporte: estado.vista === 'mes' ? 'en el mes' : `semana del ${periodoSemanal.desde.slice(8, 10)}/${periodoSemanal.desde.slice(5, 7)}`,
+    metas,
+  });
+  dibujarDetalle(estado.vista, resumen.registros, resumir, acciones);
+}
+
+/** Día | Semana | Mes en Registros. */
+function alCambiarVista(/** @type {'día' | 'semana' | 'mes'} */ vista) {
+  estado.vista = vista;
+  refrescar();
+}
+
+// ---------- Ajustes ----------
+
+/** Todos los datos guardados con textos (registros, guardados y tabla), para revisar los acentos. */
+function datosConTexto() {
+  return { registros: leerRegistros(), guardados: leerGuardados(), alimentos: leerAlimentos() };
+}
+
+/** Vuelve a dibujar lo de adentro de los ajustes (Copiar detalle, tabla, respaldo, acentos). */
+function refrescarAjustes() {
   const { desde, hasta } = periodoDetalle();
   dibujarConfiguracion({
     desde,
     hasta,
-    texto: textoDeDetalle(registros, desde, hasta, momentoLocal()),
+    texto: textoDeDetalle(leerRegistros(), desde, hasta, momentoLocal()),
     ultimoRespaldo: almacen.leerUltimoRespaldo(),
     alimentosEnTabla: leerAlimentos().length,
+    acentosRotos: repararAcentosEnDatos(datosConTexto()).cambios,
   });
 }
 
-/** Día | Semana en Registros. */
-function alCambiarVista(/** @type {'día' | 'semana'} */ vista) {
-  estado.vista = vista;
+/** Al abrir los ajustes: los objetivos como están guardados y lo demás al día. */
+function alAbrirAjustes() {
+  dibujarObjetivos(objetivos());
+  mostrarErroresObjetivos([]);
+  refrescarAjustes();
+}
+
+/** Guardar objetivos: leer, validar y guardar; los gráficos se redibujan. */
+function alGuardarObjetivos(/** @type {SubmitEvent} */ evento) {
+  evento.preventDefault();
+  const { objetivos: nuevos, errores } = leerObjetivos(leerFormularioObjetivos());
+  mostrarErroresObjetivos(errores);
+  if (errores.length > 0) return;
+  try {
+    almacen.guardarObjetivos(nuevos);
+    dibujarObjetivos(completarObjetivos(nuevos));
+    mostrarAviso('Objetivos guardados.');
+  } catch (error) {
+    avisarError(error);
+  }
   refrescar();
+}
+
+/**
+ * Arreglar acentos: los textos guardados con "comÃºn" pasan a "común" (registros, guardados y
+ * tabla). Pregunta antes, porque cambia datos guardados.
+ */
+function alArreglarAcentos() {
+  const { valor, cambios } = repararAcentosEnDatos(datosConTexto());
+  if (cambios === 0 || !confirm(`¿Arreglar los acentos de ${cambios} ${cambios === 1 ? 'texto' : 'textos'}? Conviene descargar un respaldo antes.`)) return;
+  try {
+    almacen.guardarTodos(valor.registros);
+    almacen.guardarGuardados(valor.guardados);
+    almacen.guardarAlimentos(valor.alimentos);
+    mostrarAviso('Acentos arreglados.');
+    formulariosNuevos();
+  } catch (error) {
+    avisarError(error);
+  }
+  refrescar();
+  refrescarAjustes();
 }
 
 /** Semana | Día en Copiar detalle. */
 function alCambiarPeriodo(/** @type {'semana' | 'día'} */ periodo) {
   estado.periodo = periodo;
-  refrescar();
+  refrescarAjustes();
 }
 
 // ---------- Versión nueva (service worker) ----------
@@ -768,7 +838,10 @@ function iniciar() {
   conectar('boton-repetir', 'click', alRepetir);
   conectar('boton-agregar-item', 'click', agregarItemComida);
   conectar('dia', 'change', refrescar);
-  conectar('fecha-detalle', 'change', refrescar);
+  conectar('fecha-detalle', 'change', refrescarAjustes);
+  conectar('formulario-objetivos', 'submit', alGuardarObjetivos);
+  conectar('boton-acentos', 'click', alArreglarAcentos);
+  conectarAjustes(alAbrirAjustes);
   conectar('boton-copiar', 'click', alCopiar);
   conectar('boton-descargar', 'click', alDescargar);
   conectar('archivo-respaldo', 'change', alImportar);
@@ -776,18 +849,13 @@ function iniciar() {
   conectar('boton-borrar-tabla', 'click', alBorrarTabla);
   for (const boton of document.querySelectorAll('[data-ir]')) {
     boton.addEventListener('click', () => {
-      mostrarPestana(/** @type {'anotar' | 'registros' | 'configuracion'} */ (/** @type {HTMLElement} */ (boton).dataset.ir));
+      mostrarPestana(/** @type {'anotar' | 'registros'} */ (/** @type {HTMLElement} */ (boton).dataset.ir));
       refrescar();
     });
   }
 
-  // Recordar el respaldo semanal, si ya hay algo anotado.
-  if (leerRegistros().length > 0 && tocaRespaldo(almacen.leerUltimoRespaldo(), hoy)) {
-    mostrarAviso('Hace una semana o más que no descargás un respaldo.', {
-      persistente: true,
-      accion: { texto: 'Ir', alTocar: () => mostrarPestana('configuracion') },
-    });
-  }
+  // El respaldo ya no se recuerda con un aviso (pedido del usuario, 07/12/2026): está en los
+  // ajustes, con la fecha del último, para hacerlo cuando quiera.
 
   pedirPersistencia();
   registrarServiceWorker();

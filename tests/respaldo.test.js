@@ -6,7 +6,6 @@ import {
   leerRespaldo,
   unirRegistros,
   importarRespaldo,
-  tocaRespaldo,
 } from '../js/respaldo.js';
 import { crearAlmacen, CLAVE } from '../js/almacen.js';
 
@@ -48,12 +47,12 @@ test('armarRespaldo y leerRespaldo van y vuelven sin perder nada', () => {
   assert.equal(contenido.app, 'registrador');
   assert.equal(contenido.version, 2);
   assert.equal(contenido.fecha, MOMENTO);
-  assert.deepEqual(leerRespaldo(texto), { registros, guardados: [GUARDADO], alimentos: [ALIMENTO] });
+  assert.deepEqual(leerRespaldo(texto), { registros, guardados: [GUARDADO], alimentos: [ALIMENTO], objetivos: null });
 });
 
 test('un respaldo de la versión 1 se sigue leyendo: sin guardados y sin tabla', () => {
   const texto = JSON.stringify({ app: 'registrador', version: 1, fecha: MOMENTO, registros: [registro('a')] });
-  assert.deepEqual(leerRespaldo(texto), { registros: [registro('a')], guardados: [], alimentos: null });
+  assert.deepEqual(leerRespaldo(texto), { registros: [registro('a')], guardados: [], alimentos: null, objetivos: null });
 });
 
 test('nombreDelRespaldo lleva la fecha', () => {
@@ -136,8 +135,8 @@ test('importar el mismo respaldo dos veces no duplica nada', async () => {
   const almacen = crearAlmacen(storage);
   const archivo = new Blob([armarRespaldo([registro('a'), registro('b')], MOMENTO)]);
 
-  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 2, actualizados: 0, sin_cambios: 0, guardados: 0, tabla: false });
-  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 0, actualizados: 0, sin_cambios: 2, guardados: 0, tabla: false });
+  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 2, actualizados: 0, sin_cambios: 0, guardados: 0, tabla: false, objetivos: false });
+  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 0, actualizados: 0, sin_cambios: 2, guardados: 0, tabla: false, objetivos: false });
   assert.equal(almacen.leerTodos().length, 2);
 });
 
@@ -151,15 +150,28 @@ test('si el archivo no sirve, no se cambia nada de lo guardado', async () => {
   assert.equal(storage.getItem(CLAVE), antes);
 });
 
-test('tocaRespaldo: nunca hecho, o 7 días o más', () => {
-  assert.equal(tocaRespaldo(null, '2026-11-01'), true);
-  assert.equal(tocaRespaldo('2026-11-01T22:00:00-03:00', '2026-11-07'), false); // 6 días
-  assert.equal(tocaRespaldo('2026-11-01T22:00:00-03:00', '2026-11-08'), true); // 7 días
-});
-
 test('el almacén recuerda cuándo fue el último respaldo', () => {
   const almacen = crearAlmacen(storageFalso());
   assert.equal(almacen.leerUltimoRespaldo(), null);
   almacen.guardarUltimoRespaldo(MOMENTO);
   assert.equal(almacen.leerUltimoRespaldo(), MOMENTO);
+});
+
+test('importarRespaldo trae los objetivos sólo si en el celular nunca se guardaron', async () => {
+  const archivo = new Blob([armarRespaldo([], MOMENTO, { objetivos: { kcal: 2200, corridas: 3 } })]);
+  const vacio = crearAlmacen(storageFalso());
+  assert.equal((await importarRespaldo(archivo, vacio)).objetivos, true);
+  assert.deepEqual(vacio.leerObjetivos(), { kcal: 2200, corridas: 3 });
+
+  const conObjetivos = crearAlmacen(storageFalso());
+  conObjetivos.guardarObjetivos({ kcal: 1800 });
+  assert.equal((await importarRespaldo(archivo, conObjetivos)).objetivos, false);
+  assert.deepEqual(conObjetivos.leerObjetivos(), { kcal: 1800 });
+});
+
+test('importarRespaldo lee un respaldo con acentos (UTF-8)', async () => {
+  const r = { ...registro('a'), datos: { ...registro('a').datos, detalle: 'jamón y café' } };
+  const almacen = crearAlmacen(storageFalso());
+  await importarRespaldo(new Blob([armarRespaldo([r], MOMENTO)]), almacen);
+  assert.equal(almacen.leerTodos()[0].datos.detalle, 'jamón y café');
 });

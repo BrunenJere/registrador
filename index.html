@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#1f5f4f" />
+    <meta name="theme-color" content="#1b2b4b" />
     <title>Registrador</title>
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="iconos/icono.svg" type="image/svg+xml" />
@@ -12,43 +12,51 @@
     <script type="module" src="js/app.js"></script>
   </head>
   <body>
-    <!-- Avisos que aparecen arriba: versión nueva, recordatorio de respaldo, errores. -->
+    <!-- Barra de arriba: el nombre y el botón de ajustes (objetivos, copiar detalle, tabla y respaldo). -->
+    <header class="barra-superior">
+      <span class="marca">Registrador</span>
+      <button type="button" class="boton-ajustes" id="boton-ajustes" aria-label="Ajustes" aria-haspopup="dialog" aria-controls="ajustes">
+        <svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22">
+          <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+          <circle cx="16" cy="7" r="2" />
+          <circle cx="10" cy="17" r="2" />
+        </svg>
+      </button>
+    </header>
+
+    <!-- Avisos que aparecen arriba: guardado, versión nueva, errores. -->
     <div id="avisos" aria-live="polite"></div>
 
     <main>
-      <!-- ============ Anotar ============ -->
+      <!-- ============ Anotar (el inicio) ============ -->
       <section id="pestana-anotar" class="pestana" data-pestana="anotar">
-        <h1 id="titulo-formulario">Anotar</h1>
+        <p id="titulo-formulario" class="editando" hidden>Editando un registro</p>
 
-        <!-- Fecha y qué se anota: comunes a todos los formularios -->
-        <div class="fila-superior">
-          <div class="campo">
-            <label for="fecha-registro">Fecha</label>
-            <input id="fecha-registro" type="date" />
-          </div>
-          <div class="campo">
-            <label for="clase">Qué</label>
-            <select id="clase">
-              <option value="plata">Plata</option>
-              <option value="deporte">Deporte</option>
-              <option value="tiempo">Tiempo</option>
-              <option value="comidas">Comidas</option>
-            </select>
-          </div>
+        <!-- Qué se anota y la fecha: comunes a todos los formularios -->
+        <div class="encabezado-anotar">
+          <label class="oculto" for="clase">Qué anotás</label>
+          <select id="clase" class="selector-clase">
+            <option value="plata">Plata</option>
+            <option value="deporte">Deporte</option>
+            <option value="tiempo">Tiempo</option>
+            <option value="comidas">Comidas</option>
+          </select>
+          <label class="oculto" for="fecha-registro">Fecha</label>
+          <input id="fecha-registro" class="fecha-chip" type="date" />
         </div>
         <p class="error" id="error-fecha"></p>
 
         <form id="formulario" novalidate autocomplete="off">
           <div class="campo">
-            <div class="opciones opciones-dos" id="opciones-tipo" role="radiogroup" aria-label="Tipo">
+            <div class="opciones segmentado" id="opciones-tipo" role="radiogroup" aria-label="Tipo">
               <!-- Botones Egreso / Ingreso: los dibuja pantalla.js -->
             </div>
             <p class="error" data-error="tipo"></p>
           </div>
 
           <div class="campo">
-            <label for="monto">Monto</label>
-            <input id="monto" name="monto" type="text" inputmode="decimal" placeholder="3.500 o 3500,50" />
+            <label class="oculto" for="monto">Monto</label>
+            <input id="monto" name="monto" type="text" inputmode="decimal" placeholder="$ 0" />
             <p class="error" data-error="monto"></p>
           </div>
 
@@ -60,7 +68,7 @@
 
           <div class="campo">
             <span class="etiqueta">Medio</span>
-            <div class="opciones opciones-dos" id="opciones-medio" role="radiogroup" aria-label="Medio"></div>
+            <div class="opciones" id="opciones-medio" role="radiogroup" aria-label="Medio"></div>
             <p class="error" data-error="medio"></p>
           </div>
 
@@ -186,98 +194,102 @@
         </form>
       </section>
 
-      <!-- ============ Registros ============ -->
+      <!-- ============ Registros: gráficos y la lista ============ -->
       <section id="pestana-registros" class="pestana" data-pestana="registros" hidden>
-        <h1>Registros</h1>
         <div class="fila-superior">
-          <div class="opciones opciones-dos" id="opciones-vista" role="radiogroup" aria-label="Ver"></div>
+          <div class="opciones segmentado" id="opciones-vista" role="radiogroup" aria-label="Ver"></div>
           <input id="dia" type="date" aria-label="Fecha" />
         </div>
+        <p id="rango-registros" class="rango"></p>
 
-        <h2 id="titulo-plata">Plata</h2>
-        <div id="totales" class="totales"></div>
-        <ul id="lista" class="lista"></ul>
+        <!-- Las tarjetas con los gráficos: las arma pantalla.js -->
+        <div id="panel"></div>
 
-        <h2 id="titulo-semana-deporte">Deporte</h2>
-        <div id="semana-deporte" class="totales"></div>
-        <ul id="lista-deporte" class="lista"></ul>
-
-        <!-- Tiempo y comidas aparecen sólo si hay algo anotado en el período -->
-        <div id="bloque-tiempo" hidden>
-          <h2 id="titulo-tiempo">Tiempo</h2>
-          <div id="totales-tiempo" class="totales"></div>
-          <ul id="lista-tiempo" class="lista"></ul>
-        </div>
-
-        <div id="bloque-comidas" hidden>
-          <h2 id="titulo-comidas">Comidas</h2>
-          <div id="totales-comidas" class="totales"></div>
-          <p class="ayuda" id="aviso-comidas"></p>
-          <ul id="lista-comidas" class="lista"></ul>
-        </div>
-
-        <!-- Vista de semana: todo junto, agrupado por día -->
-        <h2 id="titulo-lista-semana" hidden>Día por día</h2>
-        <div id="lista-semana" hidden></div>
-      </section>
-
-      <!-- ============ Configuración ============ -->
-      <section id="pestana-configuracion" class="pestana" data-pestana="configuracion" hidden>
-        <h1>Configuración</h1>
-
-        <div class="tarjeta">
-          <h2>Copiar detalle</h2>
-          <div class="fila-superior">
-            <div class="opciones opciones-dos" id="opciones-periodo" role="radiogroup" aria-label="Período"></div>
-            <input id="fecha-detalle" type="date" aria-label="Fecha" />
-          </div>
-          <p id="periodo-detalle" class="ayuda"></p>
-          <div class="acciones">
-            <button type="button" class="boton-principal" id="boton-copiar">Copiar detalle</button>
-          </div>
-          <details>
-            <summary>Ver el texto</summary>
-            <pre id="texto-detalle"></pre>
-          </details>
-        </div>
-
-        <div class="tarjeta">
-          <h2>Tabla de comidas</h2>
-          <p id="estado-tabla"></p>
-          <div class="acciones">
-            <label class="boton-principal" for="archivo-tabla">Cargar CSV</label>
-            <input id="archivo-tabla" type="file" accept=".csv,text/csv" hidden />
-            <button type="button" class="boton-secundario" id="boton-borrar-tabla" hidden>Borrar tabla</button>
-          </div>
-          <details>
-            <summary>Formato del CSV</summary>
-            <p class="ayuda">
-              Una fila de títulos y una fila por alimento, con los valores <strong>por porción</strong>. Sirve el
-              "Descargar como CSV" de Google Sheets o de Excel (con coma o punto y coma).
-            </p>
-            <pre>alimento,porcion,kcal,proteinas,carbohidratos,grasas
-Banana,1 unidad,105,1.3,27,0.4
-Arroz cocido,100 g,130,2.7,28,0.3</pre>
-          </details>
-        </div>
-
-        <div class="tarjeta">
-          <h2>Respaldo</h2>
-          <p id="ultimo-respaldo"></p>
-          <div class="acciones">
-            <button type="button" class="boton-principal" id="boton-descargar">Descargar respaldo</button>
-            <label class="boton-secundario" for="archivo-respaldo">Importar respaldo</label>
-            <input id="archivo-respaldo" type="file" accept="application/json,.json" hidden />
-          </div>
-        </div>
+        <details id="detalle-registros" class="detalle-registros">
+          <summary id="titulo-detalle">Registros</summary>
+          <div id="lista-registros"></div>
+        </details>
       </section>
     </main>
+
+    <!-- ============ Ajustes: se abre con el botón de arriba a la derecha ============ -->
+    <dialog id="ajustes" class="ajustes" aria-labelledby="titulo-ajustes">
+      <div class="ajustes-encabezado">
+        <h2 id="titulo-ajustes">Ajustes</h2>
+        <button type="button" class="cerrar" id="cerrar-ajustes" aria-label="Cerrar">✕</button>
+      </div>
+
+      <details class="seccion-ajustes" open>
+        <summary>Objetivos</summary>
+        <form id="formulario-objetivos" novalidate autocomplete="off">
+          <div id="campos-objetivos"></div>
+          <p class="ayuda">Vacío = sin objetivo. Se guardan sólo en este celular (y en el respaldo).</p>
+          <div class="acciones">
+            <button type="submit" class="boton-principal">Guardar objetivos</button>
+          </div>
+        </form>
+      </details>
+
+      <details class="seccion-ajustes">
+        <summary>Copiar detalle</summary>
+        <div class="fila-superior">
+          <div class="opciones segmentado" id="opciones-periodo" role="radiogroup" aria-label="Período"></div>
+          <input id="fecha-detalle" type="date" aria-label="Fecha" />
+        </div>
+        <p id="periodo-detalle" class="ayuda"></p>
+        <div class="acciones">
+          <button type="button" class="boton-principal" id="boton-copiar">Copiar detalle</button>
+        </div>
+        <details class="ver-texto">
+          <summary>Ver el texto</summary>
+          <pre id="texto-detalle"></pre>
+        </details>
+      </details>
+
+      <details class="seccion-ajustes">
+        <summary>Tabla de comidas</summary>
+        <p id="estado-tabla" class="ayuda"></p>
+        <div class="acciones">
+          <label class="boton-secundario" for="archivo-tabla">Cargar CSV</label>
+          <input id="archivo-tabla" type="file" accept=".csv,text/csv" hidden />
+          <button type="button" class="boton-secundario" id="boton-borrar-tabla" hidden>Borrar tabla</button>
+        </div>
+        <details class="ver-texto">
+          <summary>Formato del CSV</summary>
+          <p class="ayuda">
+            Una fila de títulos y una fila por alimento, con los valores <strong>por porción</strong>. Sirve el
+            "Descargar como CSV" de Google Sheets o de Excel (con coma o punto y coma; los acentos se leen bien
+            en cualquier codificación).
+          </p>
+          <pre>alimento,porcion,kcal,proteinas,carbohidratos,grasas
+Banana,1 unidad,105,1.3,27,0.4
+Arroz cocido,100 g,130,2.7,28,0.3</pre>
+        </details>
+      </details>
+
+      <details class="seccion-ajustes">
+        <summary>Respaldo</summary>
+        <p id="ultimo-respaldo" class="ayuda"></p>
+        <div class="acciones">
+          <button type="button" class="boton-secundario" id="boton-descargar">Descargar respaldo</button>
+          <label class="boton-secundario" for="archivo-respaldo">Importar respaldo</label>
+          <input id="archivo-respaldo" type="file" accept="application/json,.json" hidden />
+        </div>
+      </details>
+
+      <!-- Sólo aparece si hay textos guardados con los acentos rotos -->
+      <div id="seccion-acentos" class="seccion-ajustes aviso-suave" hidden>
+        <p id="texto-acentos"></p>
+        <div class="acciones">
+          <button type="button" class="boton-secundario" id="boton-acentos">Arreglar acentos</button>
+        </div>
+      </div>
+    </dialog>
 
     <!-- ============ Pestañas, abajo para usarla con una mano ============ -->
     <nav class="pestanas" aria-label="Secciones">
       <button type="button" data-ir="anotar" aria-current="page">Anotar</button>
       <button type="button" data-ir="registros">Registros</button>
-      <button type="button" data-ir="configuracion">Configuración</button>
     </nav>
   </body>
 </html>

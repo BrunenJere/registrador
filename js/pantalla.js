@@ -1,6 +1,8 @@
 // @ts-check
 
-import { TIPOS, CATEGORIAS_INGRESO, CATEGORIAS_EGRESO, MEDIOS, ACTIVIDADES, METAS_SEMANA, MOMENTOS } from './listas.js';
+import { barraDeAvance, barrasHorizontales, cifras, columnasPorDia, dona } from './graficos.js';
+import { TIPOS, CATEGORIAS_INGRESO, CATEGORIAS_EGRESO, MEDIOS, ACTIVIDADES, MOMENTOS } from './listas.js';
+import { OBJETIVOS } from './objetivos.js';
 
 /** @typedef {'plata' | 'deporte' | 'tiempo' | 'comidas'} ClaseDeAnotar lo que se elige en el menú "Qué" */
 
@@ -174,9 +176,9 @@ export function elegirClase(clase) {
   }
 }
 
-/** El título de Anotar: "Anotar" o "Editar registro". */
+/** Arriba de Anotar, una franja "Editando un registro" mientras se edita. */
 function ponerTitulo(/** @type {boolean} */ editando) {
-  $('titulo-formulario').textContent = editando ? 'Editar registro' : 'Anotar';
+  $('titulo-formulario').hidden = !editando;
 }
 
 // ---------- Formulario de plata ----------
@@ -704,17 +706,17 @@ export function conectarGuardados(donde, { alElegir, alGuardarComo, alBorrar }) 
  * @property {(id: string) => void} alBorrar
  */
 
+/** @typedef {'día' | 'semana' | 'mes'} Vista */
+
 /**
- * Dibuja Día | Semana y la fecha de Registros.
+ * Dibuja Día | Semana | Mes y la fecha de Registros.
  *
- * @param {'día' | 'semana'} vista
+ * @param {Vista} vista
  * @param {string} fecha "aaaa-mm-dd"
- * @param {(vista: 'día' | 'semana') => void} alCambiarVista
+ * @param {(vista: Vista) => void} alCambiarVista
  */
 export function dibujarVistaRegistros(vista, fecha, alCambiarVista) {
-  dibujarOpciones($('opciones-vista'), ['día', 'semana'], vista, (valor) =>
-    alCambiarVista(/** @type {'día' | 'semana'} */ (valor)),
-  );
+  dibujarOpciones($('opciones-vista'), ['día', 'semana', 'mes'], vista, (valor) => alCambiarVista(/** @type {Vista} */ (valor)));
   campo('dia').value = fecha;
 }
 
@@ -731,108 +733,224 @@ export function leerFechaRegistros() {
  * @property {(datos: any) => string} comida  "almuerzo · milanesa x1 · 600 kcal"
  */
 
+const NOMBRE_DEL_MES = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** "2026-12-07" → "diciembre de 2026". */
+function mesConNombre(/** @type {string} */ fecha) {
+  const [anio, mes] = fecha.split('-').map(Number);
+  return NOMBRE_DEL_MES.format(new Date(Date.UTC(anio, mes - 1, 1)));
+}
+
+/** Cómo se nombra un período: "lunes 07/12", "del lunes 07/12 al domingo 13/12", "diciembre de 2026". */
+function nombreDelPeriodo(/** @type {Vista} */ vista, /** @type {string} */ desde, /** @type {string} */ hasta) {
+  if (vista === 'día') return `${diaConNombre(desde)}/${desde.slice(0, 4)}`;
+  if (vista === 'semana') return `Del ${diaConNombre(desde)} al ${diaConNombre(hasta)}`;
+  return mesConNombre(desde);
+}
+
+/** Un número con coma decimal: 1850.5 → "1.850,5". */
+const n = (/** @type {number} */ numero) => NUMERO_AR.format(numero);
+
+/** valor / meta, o null si no hay meta. */
+const avanceDe = (/** @type {number} */ valor, /** @type {number | null} */ meta) => (meta ? valor / meta : null);
+
+/** Una tarjeta del panel: título, un dato a la derecha y su contenido. */
+function tarjeta(/** @type {string} */ tituloTarjeta, /** @type {string} */ aclaracion, /** @type {(Node | string)[]} */ contenido) {
+  return el('section', { class: 'tarjeta' }, el('div', { class: 'tarjeta-titulo' }, el('h2', {}, tituloTarjeta), el('span', {}, aclaracion)), ...contenido);
+}
+
+const MACROS = /** @type {const} */ ([
+  { clave: 'proteinas', nombre: 'Proteínas', serie: 1 },
+  { clave: 'carbohidratos', nombre: 'Carbohidratos', serie: 2 },
+  { clave: 'grasas', nombre: 'Grasas', serie: 3 },
+]);
+
 /**
- * @typedef {object} TotalesDeComidas
- * @property {number} kcal
- * @property {number} proteinas
- * @property {number} carbohidratos
- * @property {number} grasas
- * @property {number} sinValores
+ * @typedef {object} DatosDelPanel
+ * @property {Vista} vista
+ * @property {string} desde
+ * @property {string} hasta
+ * @property {string} hoy
+ * @property {ReturnType<typeof import('./panel.js').resumenDeComidas>} comidas
+ * @property {ReturnType<typeof import('./panel.js').repartoDeMacros>} reparto de las kcal (del día o del promedio)
+ * @property {ReturnType<typeof import('./panel.js').resumenDePlata>} plata
+ * @property {{egresos: number, desde: string}} mes los egresos del mes de la fecha elegida, para el tope
+ * @property {ReturnType<typeof import('./panel.js').resumenDeDeporte>} deporte del período (o de la semana, en la vista de día)
+ * @property {{minutos: number, porTema: {que: string, minutos: number}[]}} tiempo ídem
+ * @property {string} periodoDeporte cómo se nombra el período del deporte y del tiempo
+ * @property {Record<string, number | null>} metas los objetivos ya llevados a cada período
  */
 
 /**
- * Registros, vista de un día: la plata del día; el deporte (la semana arriba y las sesiones del
- * día abajo); y, si hay, el tiempo y las comidas del día.
+ * Las tarjetas con los gráficos: comidas, deporte, plata y tiempo.
  *
- * @param {object} p
- * @param {import('./tipos.js').Registro[]} p.plata los de plata del día, ya ordenados
- * @param {ReturnType<typeof import('./resumen.js').totales>} p.totales
- * @param {string} p.lunes el lunes de esa semana
- * @param {{corridas: number, fuerza: number, km: number, minutos: number}} p.semana
- * @param {import('./tipos.js').Registro[]} p.sesiones las de deporte del día, ya ordenadas
- * @param {import('./tipos.js').Registro[]} p.tiempo los de tiempo del día
- * @param {import('./tipos.js').Registro[]} p.comidas las comidas del día
- * @param {TotalesDeComidas} p.totalesComidas
- * @param {Resumidores} p.resumir
- * @param {Acciones} p.acciones
+ * @param {DatosDelPanel} d
  */
-export function dibujarRegistrosDia({ plata, totales, lunes, semana, sesiones, tiempo, comidas, totalesComidas, resumir, acciones }) {
-  mostrarListasDe('día');
-  $('titulo-plata').textContent = 'Plata del día';
-  dibujarTotales(totales);
-  dibujarSemanaDeporte(lunes, semana);
-  dibujarLista($('lista'), plata.map((r) => itemDePlata(r, acciones)), 'No hay plata anotada este día.');
-  dibujarLista(
-    $('lista-deporte'),
-    sesiones.map((r) => itemDeSesion(r, resumir.sesion, acciones)),
-    'No hay sesiones este día.',
+export function dibujarPanel(d) {
+  $('rango-registros').textContent = nombreDelPeriodo(d.vista, d.desde, d.hasta);
+  const tarjetas = [tarjetaComidas(d), tarjetaDeporte(d), tarjetaPlata(d)];
+  if (d.tiempo.minutos > 0 || d.metas.horasTiempo) tarjetas.push(tarjetaTiempo(d));
+  $('panel').replaceChildren(...tarjetas);
+}
+
+/** Comidas: la dona de los macros con las kcal en el centro, las barras de cada macro y, en semana o mes, las kcal de cada día. */
+function tarjetaComidas(/** @type {DatosDelPanel} */ d) {
+  const { comidas, metas } = d;
+  if (comidas.diasConComidas === 0) return tarjeta('Comidas', '', [el('p', { class: 'vacio' }, 'Sin comidas anotadas.')]);
+
+  const unDia = d.vista === 'día';
+  const valores = unDia ? comidas.total : comidas.promedio;
+  const aclaracion = unDia ? 'del día' : `promedio por día · ${comidas.diasConComidas} ${comidas.diasConComidas === 1 ? 'día anotado' : 'días anotados'}`;
+  const centro = n(Math.round(valores.kcal));
+  const debajo = metas.kcal ? `de ${n(metas.kcal)} kcal` : 'kcal';
+  const grafico = dona({
+    segmentos: d.reparto.map((m, i) => ({
+      nombre: MACROS[i].nombre,
+      parte: m.parte,
+      serie: MACROS[i].serie,
+      tooltip: `${MACROS[i].nombre}: ${n(m.gramos)} g · ${n(m.kcal)} kcal (${Math.round(m.parte * 100)} %)`,
+    })),
+    avance: avanceDe(valores.kcal, metas.kcal),
+    centro,
+    debajo,
+    descripcion: `${centro} ${debajo}. ` + d.reparto.map((m, i) => `${MACROS[i].nombre} ${Math.round(m.parte * 100)} %`).join(', '),
+  });
+  const barras = el(
+    'div',
+    {},
+    ...MACROS.map((m, i) =>
+      barraDeAvance({
+        etiqueta: m.nombre,
+        nota: `${Math.round(d.reparto[i].parte * 100)} %`,
+        valor: n(valores[m.clave]),
+        meta: metas[m.clave] ? `${n(/** @type {number} */ (metas[m.clave]))} g` : '',
+        unidad: 'g',
+        avance: avanceDe(valores[m.clave], metas[m.clave]),
+        serie: m.serie,
+      }),
+    ),
   );
+  /** @type {(Node | string)[]} */
+  const contenido = [el('div', { class: 'comidas-grafico' }, grafico, barras)];
+  if (!unDia) {
+    contenido.push(
+      el('p', { class: 'subtitulo' }, 'Kcal de cada día'),
+      columnasPorDia({ dias: comidas.porDia, meta: metas.kcal, formato: (v) => `${n(Math.round(v))} kcal`, descripcion: 'Kcal de cada día', hoy: d.hoy }),
+    );
+  }
+  const sinValores = avisoSinValores(comidas.total.sinValores);
+  if (sinValores) contenido.push(el('p', { class: 'ayuda' }, sinValores));
+  return tarjeta('Comidas', aclaracion, contenido);
+}
 
-  $('bloque-tiempo').hidden = tiempo.length === 0;
-  $('titulo-tiempo').textContent = 'Tiempo del día';
-  const minutos = tiempo.reduce((suma, r) => suma + (r.datos.minutos ?? 0), 0);
-  $('totales-tiempo').replaceChildren(total('Total', `${NUMERO_AR.format(minutos / 60)} h`));
-  dibujarLista($('lista-tiempo'), tiempo.map((r) => itemDeTiempo(r, acciones)), '');
+/** Deporte: corridas, fuerza, km y horas contra los objetivos. */
+function tarjetaDeporte(/** @type {DatosDelPanel} */ d) {
+  const { deporte: r, metas } = d;
+  /** @param {string} etiqueta @param {number} valor @param {number | null} meta @param {string} unidad */
+  const fila = (etiqueta, valor, meta, unidad) =>
+    barraDeAvance({ etiqueta, valor: n(valor), meta: meta ? `${n(meta)}${unidad ? ` ${unidad}` : ''}` : '', unidad, avance: avanceDe(valor, meta) });
+  return tarjeta('Deporte', d.periodoDeporte, [
+    fila('Corridas', r.corridas, metas.corridas, ''),
+    fila('Fuerza', r.fuerza, metas.fuerza, ''),
+    fila('Km corriendo', r.km, metas.km, 'km'),
+    fila('Horas de entrenamiento', Math.round((r.minutos / 60) * 10) / 10, metas.horasDeporte, 'h'),
+  ]);
+}
 
-  $('bloque-comidas').hidden = comidas.length === 0;
-  $('titulo-comidas').textContent = 'Comidas del día';
-  dibujarTotalesComidas(totalesComidas);
-  dibujarLista($('lista-comidas'), comidas.map((r) => itemDeComida(r, resumir.comida, acciones)), '');
+/** Plata: ingresos y egresos, egresos por categoría, por día (semana o mes) y el tope del mes. */
+function tarjetaPlata(/** @type {DatosDelPanel} */ d) {
+  const { plata, metas } = d;
+  /** @type {(Node | string)[]} */
+  const contenido = [
+    cifras([
+      { etiqueta: 'Ingresos', valor: formatearMonto(plata.ingresos, 'ARS'), clase: 'ingreso' },
+      { etiqueta: 'Egresos', valor: formatearMonto(plata.egresos, 'ARS'), clase: 'egreso' },
+    ]),
+  ];
+  if (plata.porCategoria.length > 0) {
+    contenido.push(
+      el('p', { class: 'subtitulo' }, 'Egresos por categoría'),
+      barrasHorizontales(plata.porCategoria.map((c) => ({ etiqueta: c.categoria, valor: c.monto, texto: formatearMonto(c.monto, 'ARS') }))),
+    );
+  }
+  if (d.vista !== 'día' && plata.egresos > 0) {
+    contenido.push(
+      el('p', { class: 'subtitulo' }, 'Egresos de cada día'),
+      columnasPorDia({ dias: plata.porDia, meta: null, formato: (v) => formatearMonto(v, 'ARS'), descripcion: 'Egresos de cada día', hoy: d.hoy }),
+    );
+  }
+  if (metas.topeEgresos) {
+    contenido.push(
+      el('p', { class: 'subtitulo' }, `Tope de ${mesConNombre(d.mes.desde)}`),
+      barraDeAvance({
+        etiqueta: 'Egresos del mes',
+        valor: formatearMonto(d.mes.egresos, 'ARS'),
+        meta: formatearMonto(metas.topeEgresos, 'ARS'),
+        avance: avanceDe(d.mes.egresos, metas.topeEgresos),
+      }),
+    );
+  }
+  if (plata.ingresos === 0 && plata.egresos === 0 && !metas.topeEgresos) contenido.push(el('p', { class: 'vacio' }, 'Sin plata anotada.'));
+  return tarjeta('Plata', '', contenido);
+}
+
+/** Tiempo: el total contra el objetivo y las horas por tema. */
+function tarjetaTiempo(/** @type {DatosDelPanel} */ d) {
+  const { tiempo, metas } = d;
+  const horasTotales = Math.round((tiempo.minutos / 60) * 10) / 10;
+  /** @type {(Node | string)[]} */
+  const contenido = [
+    barraDeAvance({ etiqueta: 'Total', valor: n(horasTotales), meta: metas.horasTiempo ? `${n(metas.horasTiempo)} h` : '', unidad: 'h', avance: avanceDe(horasTotales, metas.horasTiempo) }),
+  ];
+  if (tiempo.porTema.length > 0) {
+    contenido.push(
+      el('p', { class: 'subtitulo' }, 'Por tema'),
+      barrasHorizontales(tiempo.porTema.slice(0, 6).map((t) => ({ etiqueta: t.que, valor: t.minutos, texto: `${n(t.minutos / 60)} h` }))),
+    );
+  }
+  return tarjeta('Tiempo', d.periodoDeporte, contenido);
+}
+
+/** Aclara que el total no está completo si a algún alimento le faltan los valores. */
+function avisoSinValores(/** @type {number} */ sinValores) {
+  if (sinValores === 0) return '';
+  return `${sinValores} alimento${sinValores === 1 ? '' : 's'} sin kcal: el total no los cuenta.`;
 }
 
 /**
- * Registros, vista de una semana (de lunes a domingo): los totales de plata, el resumen de
- * deporte, el tiempo por tema y las comidas (si hay), y todos los registros agrupados por día.
+ * La lista de los registros del período, agrupada por día, debajo de los gráficos. En la vista
+ * de día se ve abierta; en la de semana o mes, plegada.
  *
- * @param {object} p
- * @param {string} p.lunes
- * @param {ReturnType<typeof import('./resumen.js').totales>} p.totales los de toda la semana
- * @param {{corridas: number, fuerza: number, km: number, minutos: number}} p.semana
- * @param {{que: string, minutos: number}[]} p.porTema el tiempo de la semana por tema
- * @param {TotalesDeComidas} p.totalesComidas los de la semana
- * @param {number} p.diasConComidas para el promedio por día
- * @param {import('./tipos.js').Registro[]} p.registros los de la semana, en orden
- * @param {Resumidores} p.resumir
- * @param {Acciones} p.acciones
+ * @param {Vista} vista
+ * @param {import('./tipos.js').Registro[]} registros los del período, en orden
+ * @param {Resumidores} resumir
+ * @param {Acciones} acciones
  */
-export function dibujarRegistrosSemana({ lunes, totales, semana, porTema, totalesComidas, diasConComidas, registros, resumir, acciones }) {
-  mostrarListasDe('semana');
-  $('titulo-plata').textContent = `Plata de la semana del ${fechaLegible(lunes)}`;
-  dibujarTotales(totales);
-  dibujarSemanaDeporte(lunes, semana);
-
-  $('bloque-tiempo').hidden = porTema.length === 0;
-  $('titulo-tiempo').textContent = 'Tiempo de la semana';
-  const minutos = porTema.reduce((suma, t) => suma + t.minutos, 0);
-  $('totales-tiempo').replaceChildren(
-    total('Total', `${NUMERO_AR.format(minutos / 60)} h`),
-    ...porTema.slice(0, 5).map((t) => total(t.que, `${NUMERO_AR.format(t.minutos / 60)} h`)), // los 5 temas con más horas
-  );
-
-  $('bloque-comidas').hidden = diasConComidas === 0;
-  $('titulo-comidas').textContent = 'Comidas de la semana';
-  $('totales-comidas').replaceChildren(
-    total('Kcal en la semana', NUMERO_AR.format(totalesComidas.kcal)),
-    total('Promedio por día', NUMERO_AR.format(diasConComidas > 0 ? totalesComidas.kcal / diasConComidas : 0)),
-  );
-  $('aviso-comidas').textContent = avisoSinValores(totalesComidas.sinValores);
-
-  const contenedor = $('lista-semana');
+export function dibujarDetalle(vista, registros, resumir, acciones) {
+  const detalles = /** @type {HTMLDetailsElement} */ ($('detalle-registros'));
+  if (detalles.dataset.vista !== vista) {
+    detalles.open = vista === 'día';
+    detalles.dataset.vista = vista;
+  }
+  $('titulo-detalle').textContent = `Registros (${registros.length})`;
+  const contenedor = $('lista-registros');
   if (registros.length === 0) {
-    contenedor.replaceChildren(el('p', { class: 'vacio' }, 'No hay registros esta semana.'));
+    contenedor.replaceChildren(el('p', { class: 'vacio' }, vista === 'día' ? 'No hay nada anotado este día.' : 'No hay nada anotado en este período.'));
     return;
   }
-  // Agrupa por día: cada vez que cambia la fecha, un título nuevo con su lista.
   /** @type {HTMLElement[]} */
   const bloques = [];
   /** @type {HTMLElement | null} */
   let lista = null;
   let fechaActual = '';
-  for (const registro of registros) {
+  // En la vista de día, lo más nuevo arriba; en semana y mes, día por día.
+  const ordenados = vista === 'día' ? [...registros].reverse() : registros;
+  for (const registro of ordenados) {
     if (registro.fecha !== fechaActual) {
       fechaActual = registro.fecha;
       lista = el('ul', { class: 'lista' });
-      bloques.push(el('h3', { class: 'titulo-dia' }, diaConNombre(fechaActual)), lista);
+      if (vista !== 'día') bloques.push(el('h3', { class: 'titulo-dia' }, diaConNombre(fechaActual)));
+      bloques.push(lista);
     }
     lista?.append(itemSegunClase(registro, resumir, acciones));
   }
@@ -845,30 +963,6 @@ function itemSegunClase(/** @type {import('./tipos.js').Registro} */ registro, /
   if (registro.clase === 'tiempo') return itemDeTiempo(registro, acciones);
   if (registro.clase === 'comida') return itemDeComida(registro, resumir.comida, acciones);
   return itemDePlata(registro, acciones);
-}
-
-/** En la vista de día se ven las listas de cada clase; en la de semana, la lista agrupada. */
-function mostrarListasDe(/** @type {'día' | 'semana'} */ vista) {
-  for (const id of ['lista', 'lista-deporte', 'lista-tiempo', 'lista-comidas']) $(id).hidden = vista !== 'día';
-  $('lista-semana').hidden = vista !== 'semana';
-  $('titulo-lista-semana').hidden = vista !== 'semana';
-}
-
-/** Las tarjetas de kcal y macros de las comidas de un día. */
-function dibujarTotalesComidas(/** @type {TotalesDeComidas} */ t) {
-  $('totales-comidas').replaceChildren(
-    total('Kcal', NUMERO_AR.format(t.kcal)),
-    total('Proteínas', `${NUMERO_AR.format(t.proteinas)} g`),
-    total('Carbohidratos', `${NUMERO_AR.format(t.carbohidratos)} g`),
-    total('Grasas', `${NUMERO_AR.format(t.grasas)} g`),
-  );
-  $('aviso-comidas').textContent = avisoSinValores(t.sinValores);
-}
-
-/** Aclara que el total no está completo si a algún alimento le faltan los valores. */
-function avisoSinValores(/** @type {number} */ sinValores) {
-  if (sinValores === 0) return '';
-  return `${sinValores} alimento${sinValores === 1 ? '' : 's'} sin kcal: el total no los cuenta.`;
 }
 
 /**
@@ -908,43 +1002,6 @@ function itemDeComida(registro, resumirComida, acciones) {
     claseDerecha: '',
     acciones,
   });
-}
-
-/** Las tarjetas de ingresos y egresos (y las de USD, si hay registros viejos en dólares). */
-function dibujarTotales(/** @type {ReturnType<typeof import('./resumen.js').totales>} */ totales) {
-  /** @type {HTMLElement[]} */
-  const tarjetas = [
-    total('Ingresos', formatearMonto(totales.ARS.ingresos, 'ARS')),
-    total('Egresos', formatearMonto(totales.ARS.egresos, 'ARS')),
-  ];
-  if (totales.USD.ingresos > 0 || totales.USD.egresos > 0) {
-    tarjetas.push(
-      total('Ingresos en USD', formatearMonto(totales.USD.ingresos, 'USD')),
-      total('Egresos en USD', formatearMonto(totales.USD.egresos, 'USD')),
-    );
-  }
-  $('totales').replaceChildren(...tarjetas);
-}
-
-/**
- * La semana de deporte: corridas y fuerza contra las metas de S03, km y horas.
- *
- * @param {string} lunes
- * @param {{corridas: number, fuerza: number, km: number, minutos: number}} semana
- */
-function dibujarSemanaDeporte(lunes, semana) {
-  $('titulo-semana-deporte').textContent = `Deporte · semana del ${fechaLegible(lunes)}`;
-  $('semana-deporte').replaceChildren(
-    total('Corridas', `${semana.corridas} de ${METAS_SEMANA.corridas}`),
-    total('Fuerza', `${semana.fuerza} de ${METAS_SEMANA.fuerza}`),
-    total('Km', NUMERO_AR.format(semana.km)),
-    total('Horas', NUMERO_AR.format(semana.minutos / 60)),
-  );
-}
-
-/** Llena una lista, o deja un mensaje si está vacía. */
-function dibujarLista(/** @type {HTMLElement} */ lista, /** @type {HTMLElement[]} */ items, /** @type {string} */ vacio) {
-  lista.replaceChildren(...(items.length > 0 ? items : [el('li', { class: 'vacio' }, vacio)]));
 }
 
 /**
@@ -1019,15 +1076,10 @@ function itemDeLista({ registro, titulo, meta, derecha, claseDerecha, acciones }
   return el('li', { class: 'registro' }, resumen, botones);
 }
 
-/** Una tarjeta de total. */
-function total(/** @type {string} */ titulo, /** @type {string} */ valor) {
-  return el('div', { class: 'total' }, el('span', {}, titulo), el('strong', {}, valor));
-}
-
 // ---------- Configuración ----------
 
 /**
- * Dibuja Semana | Día y la fecha de Copiar detalle.
+ * Dibuja Semana | Día y la fecha de Copiar detalle (dentro de los ajustes).
  *
  * @param {'semana' | 'día'} periodo
  * @param {string} fecha "aaaa-mm-dd"
@@ -1052,8 +1104,11 @@ export function leerFechaDetalle() {
  * @param {string} p.texto lo que se va a copiar, para "Ver el texto"
  * @param {string | null} p.ultimoRespaldo
  * @param {number} p.alimentosEnTabla cuántos alimentos tiene la tabla de comidas
+ * @param {number} p.acentosRotos cuántos textos guardados tienen los acentos rotos
  */
-export function dibujarConfiguracion({ desde, hasta, texto, ultimoRespaldo, alimentosEnTabla }) {
+export function dibujarConfiguracion({ desde, hasta, texto, ultimoRespaldo, alimentosEnTabla, acentosRotos }) {
+  $('seccion-acentos').hidden = acentosRotos === 0;
+  $('texto-acentos').textContent = `Hay ${acentosRotos} ${acentosRotos === 1 ? 'texto guardado' : 'textos guardados'} con los acentos rotos (como «comÃºn» en vez de «común»).`;
   $('estado-tabla').textContent =
     alimentosEnTabla > 0
       ? `Hay ${alimentosEnTabla} alimento${alimentosEnTabla === 1 ? '' : 's'} cargado${alimentosEnTabla === 1 ? '' : 's'}.`
@@ -1067,12 +1122,91 @@ export function dibujarConfiguracion({ desde, hasta, texto, ultimoRespaldo, alim
     : 'Todavía no descargaste ningún respaldo.';
 }
 
+// ---------- Ajustes ----------
+
+/**
+ * Conecta el botón de arriba a la derecha con el panel de ajustes. El panel es un <dialog>: se
+ * cierra con la ✕, con la tecla Atrás o Escape, o tocando afuera.
+ *
+ * @param {() => void} alAbrir se llama cada vez que se abre (para dibujarlo con los datos al día)
+ */
+export function conectarAjustes(alAbrir) {
+  const panel = /** @type {HTMLDialogElement} */ ($('ajustes'));
+  const boton = $('boton-ajustes');
+  boton.addEventListener('click', () => {
+    alAbrir();
+    panel.showModal();
+    boton.setAttribute('aria-expanded', 'true');
+  });
+  $('cerrar-ajustes').addEventListener('click', () => panel.close());
+  panel.addEventListener('close', () => boton.setAttribute('aria-expanded', 'false'));
+  // Un toque afuera del panel cae en el propio <dialog> (en su fondo): ahí se cierra.
+  panel.addEventListener('click', (evento) => {
+    const caja = panel.getBoundingClientRect();
+    const { clientX: x, clientY: y } = /** @type {MouseEvent} */ (evento);
+    if (evento.target === panel && (x < caja.left || x > caja.right || y < caja.top || y > caja.bottom)) panel.close();
+  });
+}
+
+const POR = { día: 'por día', semana: 'por semana', mes: 'por mes' };
+const GRUPOS = { comidas: 'Comidas', deporte: 'Deporte', tiempo: 'Tiempo', plata: 'Plata' };
+
+/**
+ * Dibuja el formulario de objetivos, agrupado (Comidas por día, Deporte por semana…).
+ *
+ * @param {Record<string, number | null>} objetivos
+ */
+export function dibujarObjetivos(objetivos) {
+  /** @type {Map<string, HTMLElement>} */
+  const grupos = new Map();
+  for (const o of OBJETIVOS) {
+    if (!grupos.has(o.grupo)) {
+      grupos.set(o.grupo, el('div', { class: 'grupo-objetivos' }, el('h3', {}, `${GRUPOS[o.grupo]} · ${POR[o.por]}`)));
+    }
+    const id = `objetivo-${o.clave}`;
+    const entrada = /** @type {HTMLInputElement} */ (
+      el('input', { id, type: 'text', inputmode: o.tipo === 'entero' ? 'numeric' : 'decimal', 'data-objetivo': o.clave, placeholder: '—' })
+    );
+    const valor = objetivos[o.clave];
+    entrada.value = valor === null ? '' : o.tipo === 'monto' ? NUMERO_AR.format(valor) : String(valor).replace('.', ',');
+    grupos.get(o.grupo)?.append(
+      el('div', { class: 'objetivo' }, el('label', { for: id }, o.etiqueta), entrada, el('span', { class: 'unidad' }, o.unidad), el('p', { class: 'error', 'data-error': o.clave })),
+    );
+  }
+  $('campos-objetivos').replaceChildren(...grupos.values());
+}
+
+/** Lo escrito en el formulario de objetivos: clave → texto. */
+export function leerFormularioObjetivos() {
+  /** @type {Record<string, string>} */
+  const textos = {};
+  for (const entrada of $('campos-objetivos').querySelectorAll('input[data-objetivo]')) {
+    textos[/** @type {string} */ (/** @type {HTMLElement} */ (entrada).dataset.objetivo)] = /** @type {HTMLInputElement} */ (entrada).value;
+  }
+  return textos;
+}
+
+/**
+ * Muestra los errores de los objetivos al lado de cada campo.
+ *
+ * @param {{campo: string, mensaje: string}[]} errores
+ */
+export function mostrarErroresObjetivos(errores) {
+  const formulario = $('formulario-objetivos');
+  for (const lugar of formulario.querySelectorAll('[data-error]')) lugar.textContent = '';
+  for (const { campo: clave, mensaje } of errores) {
+    const lugar = formulario.querySelector(`[data-error="${clave}"]`);
+    if (lugar) lugar.textContent = mensaje;
+  }
+  /** @type {HTMLElement | null} */ (formulario.querySelector(`#objetivo-${errores[0]?.campo}`))?.focus();
+}
+
 // ---------- Pestañas y avisos ----------
 
 /**
  * Muestra una pestaña y oculta las otras.
  *
- * @param {'anotar' | 'registros' | 'configuracion'} nombre
+ * @param {'anotar' | 'registros'} nombre
  */
 export function mostrarPestana(nombre) {
   for (const seccion of document.querySelectorAll('.pestana')) {

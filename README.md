@@ -17,6 +17,8 @@ revisa conmigo antes de pasar a la siguiente.
 - Se instala en Android desde Chrome ("Agregar a la pantalla principal") y abre sin conexión.
 - Los datos quedan en localStorage. No hay servidor, cuenta ni
   base de datos, y no se envía nada a ningún lado.
+- Muestra gráficos del día, la semana o el mes (comidas, deporte, plata y tiempo) contra
+  objetivos propios, que quedan sólo en el celular.
 - Copia el detalle de una semana o de un día como texto (la plata, en filas CSV), y permite
   descargar e importar un respaldo en JSON.
 - No usa IA: todo funciona con reglas propias, para que ande sin internet.
@@ -31,6 +33,7 @@ revisa conmigo antes de pasar a la siguiente.
 | Tiempo | Minutos y en qué fueron, con las horas por tema | Hecha |
 | Guardados | Sesiones y comidas que completan el formulario | Hecha |
 | Comidas | Con calorías y macros desde una hoja de cálculo (CSV) | Hecha |
+| Gráficos y objetivos | Registros con gráficos del día, la semana o el mes contra objetivos que se cambian en los ajustes | Hecha |
 | Texto libre y voz | Escribir o dictar una frase y que la app la entienda | Postergado |
 
 ## Stack

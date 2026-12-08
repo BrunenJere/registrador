@@ -3,7 +3,7 @@
 // AL PUBLICAR UN CAMBIO hay que subir el número de VERSION. Si no, el celular sigue usando la
 // copia vieja. Y si se agrega un archivo a la app, hay que sumarlo a ARCHIVOS.
 
-const VERSION = 'registrador-v4';
+const VERSION = 'registrador-v5';
 
 const ARCHIVOS = [
   './',
@@ -17,9 +17,12 @@ const ARCHIVOS = [
   './js/deporte.js',
   './js/exportar.js',
   './js/fechas.js',
+  './js/graficos.js',
   './js/guardados.js',
   './js/listas.js',
   './js/numeros.js',
+  './js/objetivos.js',
+  './js/panel.js',
   './js/pantalla.js',
   './js/respaldo.js',
   './js/resumen.js',

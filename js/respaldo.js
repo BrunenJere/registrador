@@ -1,13 +1,15 @@
 // @ts-check
 
 import { momentoLocal } from './fechas.js';
+import { leerTextoDeArchivo } from './textos.js';
 
 // El respaldo es un archivo JSON con todos los registros, los guardados y la tabla de alimentos.
 // Protege contra lo que localStorage no protege: que se borren los datos del navegador, que se
 // pierda o se cambie el celular.
 //
 // Versión 2 (14/11/2026): suma los guardados y la tabla de alimentos. Un respaldo de la versión 1
-// (sólo registros) se sigue pudiendo importar.
+// (sólo registros) se sigue pudiendo importar. Desde el 07/12/2026 lleva también los objetivos;
+// es un campo opcional, así que sigue siendo la versión 2 (una app vieja lo ignora).
 //
 // Casi todo acá es puro (recibe datos, devuelve datos) y tiene pruebas. Lo único que necesita
 // el navegador es descargarRespaldo, que hace la descarga.
@@ -19,6 +21,7 @@ const VERSION = 2;
  * @typedef {object} Extras lo que va en el respaldo además de los registros
  * @property {import('./tipos.js').Guardado[]} [guardados]
  * @property {import('./tipos.js').Alimento[]} [alimentos]
+ * @property {Record<string, unknown> | null} [objetivos]
  */
 
 /**
@@ -29,8 +32,8 @@ const VERSION = 2;
  * @param {Extras} [extras]
  * @returns {string} el JSON, con sangría para que se pueda leer si se abre el archivo
  */
-export function armarRespaldo(registros, momento, { guardados = [], alimentos = [] } = {}) {
-  return JSON.stringify({ app: APP, version: VERSION, fecha: momento, registros, guardados, alimentos }, null, 2);
+export function armarRespaldo(registros, momento, { guardados = [], alimentos = [], objetivos = null } = {}) {
+  return JSON.stringify({ app: APP, version: VERSION, fecha: momento, registros, guardados, alimentos, objetivos }, null, 2);
 }
 
 /**
@@ -47,7 +50,7 @@ export function nombreDelRespaldo(momento) {
  * trae sólo registros: los guardados vienen vacíos y los alimentos, null (no trae tabla).
  *
  * @param {string} texto
- * @returns {{registros: import('./tipos.js').Registro[], guardados: import('./tipos.js').Guardado[], alimentos: import('./tipos.js').Alimento[] | null}}
+ * @returns {{registros: import('./tipos.js').Registro[], guardados: import('./tipos.js').Guardado[], alimentos: import('./tipos.js').Alimento[] | null, objetivos: Record<string, unknown> | null}}
  */
 export function leerRespaldo(texto) {
   let respaldo;
@@ -90,7 +93,8 @@ export function leerRespaldo(texto) {
   if (guardadosMal || alimentosMal) {
     throw new Error('El respaldo tiene guardados o alimentos incompletos. No se importó nada.');
   }
-  return { registros: respaldo.registros, guardados, alimentos };
+  const objetivos = respaldo.objetivos && typeof respaldo.objetivos === 'object' && !Array.isArray(respaldo.objetivos) ? respaldo.objetivos : null;
+  return { registros: respaldo.registros, guardados, alimentos, objetivos };
 }
 
 /**
@@ -149,10 +153,10 @@ export function unirRegistros(actuales, delRespaldo) {
  *
  * @param {Blob} archivo el archivo elegido (File es un tipo de Blob)
  * @param {ReturnType<typeof import('./almacen.js').crearAlmacen>} almacen
- * @returns {Promise<{agregados: number, actualizados: number, sin_cambios: number, guardados: number, tabla: boolean}>}
+ * @returns {Promise<{agregados: number, actualizados: number, sin_cambios: number, guardados: number, tabla: boolean, objetivos: boolean}>}
  */
 export async function importarRespaldo(archivo, almacen) {
-  const respaldo = leerRespaldo(await archivo.text());
+  const respaldo = leerRespaldo(leerTextoDeArchivo(new Uint8Array(await archivo.arrayBuffer())));
   const { registros, agregados, actualizados, sin_cambios } = unirRegistros(almacen.leerTodos(), respaldo.registros);
   const unidos = unirGuardados(almacen.leerGuardados(), respaldo.guardados);
   const alimentos = respaldo.alimentos ?? [];
@@ -161,23 +165,10 @@ export async function importarRespaldo(archivo, almacen) {
   almacen.guardarTodos(registros);
   almacen.guardarGuardados(unidos.guardados);
   if (tabla) almacen.guardarAlimentos(alimentos);
-  return { agregados, actualizados, sin_cambios, guardados: unidos.agregados, tabla };
-}
-
-/**
- * Verdadero si toca recordar el respaldo: nunca se hizo, o pasaron 7 días o más.
- *
- * @param {string | null} ultimo momento del último respaldo, o null
- * @param {string} hoy fecha de hoy, "aaaa-mm-dd"
- * @returns {boolean}
- */
-export function tocaRespaldo(ultimo, hoy) {
-  if (ultimo === null) {
-    return true;
-  }
-  const MS_POR_DIA = 24 * 60 * 60 * 1000;
-  const dias = (Date.parse(hoy) - Date.parse(ultimo.slice(0, 10))) / MS_POR_DIA;
-  return dias >= 7;
+  // Los objetivos del respaldo se toman sólo si en el celular nunca se guardaron.
+  const objetivos = respaldo.objetivos !== null && almacen.leerObjetivos() === null;
+  if (objetivos) almacen.guardarObjetivos(/** @type {Record<string, number | null>} */ (respaldo.objetivos));
+  return { agregados, actualizados, sin_cambios, guardados: unidos.agregados, tabla, objetivos };
 }
 
 /**

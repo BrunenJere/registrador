@@ -117,3 +117,23 @@ export function lunesDe(fecha) {
   const desdeElLunes = (new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay() + 6) % 7;
   return sumarDias(fecha, -desdeElLunes);
 }
+
+/**
+ * El período que se ve en Registros: el día, la semana (de lunes a domingo) o el mes de una fecha.
+ *
+ * @param {'día' | 'semana' | 'mes'} vista
+ * @param {string} fecha "aaaa-mm-dd"
+ * @returns {{desde: string, hasta: string, dias: number}} desde y hasta incluidos
+ */
+export function periodoDe(vista, fecha) {
+  if (vista === 'día') return { desde: fecha, hasta: fecha, dias: 1 };
+  if (vista === 'semana') {
+    const lunes = lunesDe(fecha);
+    return { desde: lunes, hasta: sumarDias(lunes, 6), dias: 7 };
+  }
+  const [anio, mes] = fecha.split('-').map(Number);
+  // El día 0 del mes siguiente es el último de este mes.
+  const dias = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  const primero = `${fecha.slice(0, 7)}-01`;
+  return { desde: primero, hasta: sumarDias(primero, dias - 1), dias };
+}
