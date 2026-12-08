@@ -21,6 +21,9 @@ export const CLAVE_ALIMENTOS = 'registrador:v1:alimentos';
 // Los objetivos del menú de ajustes (calorías, macros, sesiones, km…). Un objeto, no una lista.
 export const CLAVE_OBJETIVOS = 'registrador:v1:objetivos';
 
+// Las categorías de plata y los medios de pago, si se cambiaron en los ajustes.
+export const CLAVE_LISTAS = 'registrador:v1:listas';
+
 // Todas las operaciones siguen el mismo patrón: leer la lista entera, cambiarla y guardarla
 // entera. Con unos cientos de registros por mes es instantáneo, y es el patrón más simple de
 // entender: lo guardado siempre es una lista completa y coherente.
@@ -63,7 +66,7 @@ export function crearAlmacen(storage = globalThis.localStorage) {
     if (!Array.isArray(lista)) {
       throw new Error(
         'Los datos guardados están dañados y no se pueden leer. No se cambió nada: ' +
-          'importá el último respaldo o avisale a Claude antes de seguir anotando.',
+          'importá el último respaldo antes de seguir anotando.',
       );
     }
     return lista;
@@ -81,7 +84,7 @@ export function crearAlmacen(storage = globalThis.localStorage) {
     } catch (error) {
       if (error instanceof DOMException && error.name === 'QuotaExceededError') {
         throw new Error(
-          'No queda espacio para guardar. No se guardó el último cambio: descargá un respaldo y avisale a Claude.',
+          'No queda espacio para guardar. No se guardó el último cambio: descargá un respaldo.',
         );
       }
       throw error; // cualquier otro problema se informa tal cual
@@ -267,38 +270,50 @@ export function crearAlmacen(storage = globalThis.localStorage) {
   // ---------- Objetivos ----------
 
   /**
-   * Los objetivos guardados, o null si nunca se guardaron (entonces la app usa los de S03).
+   * Lee un objeto guardado como JSON (los objetivos, las listas), o null si nunca se guardó.
    * Si el texto está roto, lanza un error y no pisa nada.
    *
+   * @param {string} clave
+   * @param {string} queEs para el mensaje de error ("Los objetivos")
    * @returns {Record<string, unknown> | null}
    */
-  function leerObjetivos() {
-    const texto = storage.getItem(CLAVE_OBJETIVOS);
+  function leerObjeto(clave, queEs) {
+    const texto = storage.getItem(clave);
     if (texto === null) return null;
-    let objetivos;
+    let objeto;
     try {
-      objetivos = JSON.parse(texto);
+      objeto = JSON.parse(texto);
     } catch {
-      objetivos = null;
+      objeto = null;
     }
-    if (!objetivos || typeof objetivos !== 'object' || Array.isArray(objetivos)) {
-      throw new Error('Los objetivos guardados están dañados. Volvé a escribirlos en el menú de ajustes.');
+    if (!objeto || typeof objeto !== 'object' || Array.isArray(objeto)) {
+      throw new Error(`${queEs} guardados están dañados. Volvé a armarlos en el menú de ajustes.`);
     }
-    return objetivos;
+    return objeto;
   }
 
   /**
-   * Guarda los objetivos (el objeto entero).
+   * Guarda un objeto entero como JSON.
    *
-   * @param {Record<string, number | null>} objetivos
+   * @param {string} clave
+   * @param {object} objeto
    */
-  function guardarObjetivos(objetivos) {
+  function guardarObjeto(clave, objeto) {
     try {
-      storage.setItem(CLAVE_OBJETIVOS, JSON.stringify(objetivos));
+      storage.setItem(clave, JSON.stringify(objeto));
     } catch {
-      throw new Error('No se pudieron guardar los objetivos: el celular no tiene espacio.');
+      throw new Error('No se pudo guardar: el celular no tiene espacio.');
     }
   }
+
+  /** Los objetivos guardados, o null si nunca se guardaron (entonces quedan vacíos). */
+  const leerObjetivos = () => leerObjeto(CLAVE_OBJETIVOS, 'Los objetivos');
+  /** @param {Record<string, number | null>} objetivos */
+  const guardarObjetivos = (objetivos) => guardarObjeto(CLAVE_OBJETIVOS, objetivos);
+  /** Las categorías y los medios guardados, o null si nunca se cambiaron (se usan los de por defecto). */
+  const leerListas = () => leerObjeto(CLAVE_LISTAS, 'Las categorías y los medios');
+  /** @param {import('./categorias.js').Listas} listas */
+  const guardarListas = (listas) => guardarObjeto(CLAVE_LISTAS, listas);
 
   return {
     leerTodos,
@@ -316,6 +331,8 @@ export function crearAlmacen(storage = globalThis.localStorage) {
     guardarAlimentos,
     leerObjetivos,
     guardarObjetivos,
+    leerListas,
+    guardarListas,
   };
 }
 

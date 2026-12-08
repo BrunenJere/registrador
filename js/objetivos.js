@@ -12,8 +12,8 @@ import { leerEntero, leerMonto } from './numeros.js';
 // - plata: por mes (el presupuesto de la bóveda es mensual).
 //
 // Los valores se guardan sólo en el celular (localStorage y respaldo), nunca en el código: el repo
-// es público y las calorías o los macros son datos de salud. Por eso, salvo las sesiones de S03 que
-// ya estaban en el código, todos arrancan vacíos.
+// es público y las calorías o los macros son datos de salud. Todos arrancan vacíos: cada uno pone
+// los suyos.
 
 /**
  * @typedef {object} DefinicionDeObjetivo
@@ -42,18 +42,15 @@ export const OBJETIVOS = Object.freeze([
 
 /** @typedef {Record<string, number | null>} Objetivos clave → valor, o null si no hay objetivo */
 
-/** Las metas de S03 (4 corridas y 2 de fuerza por semana), que ya estaban en la app. */
-const POR_DEFECTO = Object.freeze({ corridas: 4, fuerza: 2 });
-
 /**
  * Todos los objetivos, a partir de lo guardado. Lo que falta o no es un número válido queda en
- * null. Si nunca se guardaron (null), se usan los de S03.
+ * null (sin objetivo).
  *
  * @param {Record<string, unknown> | null} guardados
  * @returns {Objetivos}
  */
 export function completarObjetivos(guardados) {
-  const base = guardados ?? POR_DEFECTO;
+  const base = guardados ?? {};
   /** @type {Objetivos} */
   const objetivos = {};
   for (const { clave, maximo } of OBJETIVOS) {

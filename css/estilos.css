@@ -895,6 +895,56 @@ summary {
   font-size: 0.9rem;
 }
 
+/* Categorías y medios: chips con su ✕ y un campo chico para agregar. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 12px;
+  font-size: 0.9rem;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+}
+
+.chip-quitar {
+  width: 32px;
+  height: 32px;
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.agregar-a-lista {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  gap: 6px;
+}
+
+.agregar-a-lista input[type='text'] {
+  min-height: 40px;
+  padding: 8px 12px;
+}
+
+.agregar-a-lista button {
+  font: inherit;
+  font-size: 1.2rem;
+  color: var(--principal-texto);
+  background: var(--principal);
+  border: none;
+  border-radius: var(--radio);
+  cursor: pointer;
+}
+
 /* Objetivos: etiqueta a la izquierda, número y unidad a la derecha. */
 .grupo-objetivos + .grupo-objetivos {
   margin-top: 14px;

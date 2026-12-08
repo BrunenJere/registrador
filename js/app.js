@@ -2,6 +2,7 @@
 
 import { buscarAlimento, leerDecimal, leerTablaCSV, valoresPorPorciones } from './alimentos.js';
 import { crearAlmacen, pedirPersistencia } from './almacen.js';
+import { agregarALista, completarListas, conValor, quitarDeLista } from './categorias.js';
 import { alimentosAnotados, resumenDeComida, totalesDeComida } from './comidas.js';
 import { formatearRitmo, nombresDeEjercicios, resumenDeSesion, segundosPorKm, ultimaSesionDeFuerza } from './deporte.js';
 import { textoDeDetalle } from './exportar.js';
@@ -30,6 +31,7 @@ import {
   dibujarFormularioDeporte,
   dibujarFormularioTiempo,
   dibujarGuardados,
+  dibujarListasEditables,
   dibujarObjetivos,
   dibujarPanel,
   dibujarPeriodoDetalle,
@@ -158,10 +160,41 @@ function alCambiarClase(/** @type {ClaseDeAnotar} */ clase) {
 
 // ---------- Plata ----------
 
+/** Las categorías y los medios de los ajustes (o los de por defecto si nunca se cambiaron). */
+function listas() {
+  try {
+    return completarListas(almacen.leerListas());
+  } catch (error) {
+    avisarError(error);
+    return completarListas(null);
+  }
+}
+
+/**
+ * Las listas para el formulario de plata. Al editar un registro viejo, su categoría y su medio se
+ * suman aunque ya no estén en los ajustes, para poder guardarlo sin cambiarlos.
+ *
+ * @param {import('./tipos.js').Registro | null} original
+ */
+function listasDelFormulario(original) {
+  const l = listas();
+  if (!original || original.clase !== 'finanza') return l;
+  const { tipo, categoria, medio } = original.datos;
+  return {
+    egreso: tipo === 'egreso' ? conValor(l.egreso, categoria) : l.egreso,
+    ingreso: tipo === 'ingreso' ? conValor(l.ingreso, categoria) : l.ingreso,
+    medios: conValor(l.medios, medio),
+  };
+}
+
 /** Deja el formulario de plata listo para anotar uno nuevo. */
 function formularioNuevo() {
   estado.editandoId = null;
-  dibujarFormulario({ tipo: 'egreso', categoria: '', medio: ultimoMedio(leerRegistros()), monto: '', detalle: '', editando: false });
+  const l = listas();
+  // El medio del último registro, si todavía está en la lista; si no, el primero.
+  const ultimo = ultimoMedio(leerRegistros());
+  const medio = l.medios.includes(ultimo) ? ultimo : l.medios[0];
+  dibujarFormulario({ tipo: 'egreso', categoria: '', medio, monto: '', detalle: '', editando: false, listas: l });
 }
 
 /** Guardar plata: convertir el monto, validar y, si no hay errores, agregar o editar. */
@@ -178,7 +211,7 @@ function alGuardar(/** @type {SubmitEvent} */ evento) {
       proyecto: original?.datos.proyecto ?? '', // ya no se pregunta; al editar, se conserva
     },
   };
-  const errores = validarFinanza(registro);
+  const errores = validarFinanza(registro, hoyLocal(), listasDelFormulario(original));
   if (errores.length > 0) return mostrarErrores(errores, 'formulario');
   if (guardar('finanza', registro)) formularioNuevo();
 }
@@ -502,6 +535,7 @@ function alEditar(/** @type {string} */ id) {
       monto: aTexto(datos.monto), // 3500.5 → "3500,5", como lo lee leerMonto
       detalle: datos.detalle,
       editando: true,
+      listas: listasDelFormulario(registro),
     });
   }
   elegirClase(estado.clase);
@@ -554,7 +588,7 @@ async function alCopiar() {
   const texto = textoDeDetalle(leerRegistros(), desde, hasta, momentoLocal());
   try {
     await navigator.clipboard.writeText(texto);
-    mostrarAviso('Copiado. Pegáselo a Claude.');
+    mostrarAviso('Copiado.');
   } catch {
     avisarError(new Error('No se pudo copiar. Abrí «Ver el texto» y copialo a mano.'));
   }
@@ -563,7 +597,12 @@ async function alCopiar() {
 /** Descargar respaldo (registros, guardados y tabla) y anotar la fecha. */
 function alDescargar() {
   try {
-    descargarRespaldo(almacen.leerTodos(), { guardados: almacen.leerGuardados(), alimentos: almacen.leerAlimentos(), objetivos: almacen.leerObjetivos() });
+    descargarRespaldo(almacen.leerTodos(), {
+      guardados: almacen.leerGuardados(),
+      alimentos: almacen.leerAlimentos(),
+      objetivos: almacen.leerObjetivos(),
+      listas: almacen.leerListas(),
+    });
     almacen.guardarUltimoRespaldo();
   } catch (error) {
     avisarError(error);
@@ -580,7 +619,7 @@ async function alImportar(/** @type {Event} */ evento) {
   if (!archivo) return;
   try {
     const r = await importarRespaldo(archivo, almacen);
-    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : '', r.objetivos ? 'los objetivos' : ''].filter(Boolean);
+    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : '', r.objetivos ? 'los objetivos' : '', r.listas ? 'las categorías y los medios' : ''].filter(Boolean);
     mostrarAviso(
       `Importado: ${r.agregados} nuevos, ${r.actualizados} actualizados, ${r.sin_cambios} sin cambios` +
         (extras.length > 0 ? `, y ${extras.join(' y ')}.` : '.'),
@@ -642,7 +681,7 @@ const resumir = {
   comida: (/** @type {any} */ datos) => resumenDeComida(datos),
 };
 
-/** Los objetivos guardados (o los de S03 si nunca se guardaron). */
+/** Los objetivos guardados (vacíos si nunca se guardaron). */
 function objetivos() {
   try {
     return completarObjetivos(almacen.leerObjetivos());
@@ -722,8 +761,43 @@ function refrescarAjustes() {
   });
 }
 
-/** Al abrir los ajustes: los objetivos como están guardados y lo demás al día. */
+/** Las categorías y los medios en los ajustes, con sus botones de agregar y quitar. */
+function redibujarListas() {
+  dibujarListasEditables(listas(), { alAgregar: alAgregarALista, alQuitar: alQuitarDeLista });
+}
+
+/**
+ * Cambia una de las listas y la guarda; el formulario de plata se vuelve a dibujar con ella.
+ *
+ * @param {keyof import('./categorias.js').Listas} clave
+ * @param {(lista: string[]) => {lista: string[], error: string}} cambio
+ * @returns {string} el error, o '' si se guardó
+ */
+function cambiarLista(clave, cambio) {
+  const actuales = listas();
+  const { lista, error } = cambio(actuales[clave]);
+  if (error) return error;
+  try {
+    almacen.guardarListas({ ...actuales, [clave]: lista });
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+  redibujarListas();
+  if (!estado.editandoId) formularioNuevo();
+  return '';
+}
+
+/** Agregar una categoría o un medio. */
+const alAgregarALista = (/** @type {keyof import('./categorias.js').Listas} */ clave, /** @type {string} */ texto) =>
+  cambiarLista(clave, (lista) => agregarALista(lista, texto));
+
+/** Quitar una categoría o un medio (lo ya anotado no cambia). */
+const alQuitarDeLista = (/** @type {keyof import('./categorias.js').Listas} */ clave, /** @type {string} */ nombre) =>
+  cambiarLista(clave, (lista) => quitarDeLista(lista, nombre));
+
+/** Al abrir los ajustes: los objetivos y las listas como están guardados, y lo demás al día. */
 function alAbrirAjustes() {
+  redibujarListas();
   dibujarObjetivos(objetivos());
   mostrarErroresObjetivos([]);
   refrescarAjustes();

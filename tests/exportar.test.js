@@ -104,7 +104,7 @@ test('textoDeDetalle: una semana entera, con plata, deporte y la fila de S03', (
       '2026-11-09 · correr · 3,2 km · 32 min · 10:00 min/km',
       '2026-11-10 · fuerza · 40 min · sentadilla 3x12 12,5 kg · 450 kg movidos',
       '',
-      '## Métricas de S03',
+      '## Deporte de la semana',
       '| 09/11/2026 | 1 | 1 | 3,2 | | 1,2 h de entrenamiento |',
     ].join('\n'),
   );
@@ -126,7 +126,7 @@ test('textoDeDetalle: sólo plata no lleva sección de deporte ni fila de S03', 
   const texto = textoDeDetalle(SEMANA.filter((r) => r.clase === 'finanza'), '2026-11-09', '2026-11-15', MOMENTO);
   assert.ok(texto.includes('## Plata'));
   assert.ok(!texto.includes('## Deporte'));
-  assert.ok(!texto.includes('S03'));
+  assert.ok(!texto.includes('## Deporte de la semana'));
 });
 
 test('textoDeDetalle: deja afuera los anulados y lo que está fuera del período', () => {

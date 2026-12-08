@@ -124,7 +124,7 @@
 
           <div class="campo">
             <label for="detalle-deporte" id="etiqueta-detalle-deporte">Detalle (opcional)</label>
-            <input id="detalle-deporte" type="text" placeholder="con Thiago, en la plaza…" maxlength="120" />
+            <input id="detalle-deporte" type="text" placeholder="con amigos, en la plaza…" maxlength="120" />
             <p class="error" data-error="detalle"></p>
           </div>
 
@@ -144,7 +144,7 @@
 
           <div class="campo">
             <label for="que-tiempo">En qué</label>
-            <input id="que-tiempo" type="text" list="temas-tiempo" placeholder="GCI, pañalera, inglés…" maxlength="120" />
+            <input id="que-tiempo" type="text" list="temas-tiempo" placeholder="trabajo, estudio, inglés…" maxlength="120" />
             <!-- Sugerencias: lo ya escrito -->
             <datalist id="temas-tiempo"></datalist>
             <p class="error" data-error="que"></p>
@@ -183,7 +183,7 @@
 
           <div class="campo">
             <label for="detalle-comida">Detalle (opcional)</label>
-            <input id="detalle-comida" type="text" placeholder="en lo de la nona, afuera…" maxlength="120" />
+            <input id="detalle-comida" type="text" placeholder="en casa, afuera…" maxlength="120" />
             <p class="error" data-error="detalle"></p>
           </div>
 
@@ -228,6 +228,12 @@
             <button type="submit" class="boton-principal">Guardar objetivos</button>
           </div>
         </form>
+      </details>
+
+      <details class="seccion-ajustes">
+        <summary>Categorías y medios</summary>
+        <div id="listas-editables"></div>
+        <p class="ayuda">Quitar una no cambia lo que ya anotaste.</p>
       </details>
 
       <details class="seccion-ajustes">

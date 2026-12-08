@@ -88,7 +88,7 @@ export function textoDeDetalle(registros, desde, hasta, momento) {
   if (deporte.length > 0) {
     lineas.push('', '## Deporte', ...deporte.map(lineaDeRegistro));
     if (esSemana) {
-      lineas.push('', '## Métricas de S03', filaSemanalS03(resumenDeSemana(registros, desde), desde));
+      lineas.push('', '## Deporte de la semana', filaSemanalS03(resumenDeSemana(registros, desde), desde));
     }
   }
   const tiempo = delPeriodo.filter((r) => r.clase === 'tiempo');

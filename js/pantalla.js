@@ -1,7 +1,7 @@
 // @ts-check
 
 import { barraDeAvance, barrasHorizontales, cifras, columnasPorDia, dona } from './graficos.js';
-import { TIPOS, CATEGORIAS_INGRESO, CATEGORIAS_EGRESO, MEDIOS, ACTIVIDADES, MOMENTOS } from './listas.js';
+import { TIPOS, ACTIVIDADES, MOMENTOS } from './listas.js';
 import { OBJETIVOS } from './objetivos.js';
 
 /** @typedef {'plata' | 'deporte' | 'tiempo' | 'comidas'} ClaseDeAnotar lo que se elige en el menú "Qué" */
@@ -99,10 +99,6 @@ function formatearMonto(monto, moneda) {
 
 const NUMERO_AR = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
 
-/** Las categorías que corresponden a un tipo. */
-function categoriasDe(/** @type {string} */ tipo) {
-  return tipo === 'ingreso' ? CATEGORIAS_INGRESO : CATEGORIAS_EGRESO;
-}
 
 // ---------- Botones de opciones ----------
 
@@ -191,6 +187,7 @@ function ponerTitulo(/** @type {boolean} */ editando) {
  * @property {string} monto     como texto, tal cual va en el campo
  * @property {string} detalle
  * @property {boolean} editando si se está editando un registro guardado
+ * @property {import('./categorias.js').Listas} listas las categorías y los medios para elegir
  */
 
 /**
@@ -200,12 +197,13 @@ function ponerTitulo(/** @type {boolean} */ editando) {
  */
 export function dibujarFormulario(v) {
   const categorias = $('opciones-categoria');
+  const categoriasDe = (/** @type {string} */ tipo) => (tipo === 'ingreso' ? v.listas.ingreso : v.listas.egreso);
   // Al cambiar el tipo, cambian las categorías posibles y la elegida se borra.
   dibujarOpciones($('opciones-tipo'), TIPOS, v.tipo, (tipo) =>
     dibujarOpciones(categorias, categoriasDe(tipo), ''),
   );
   dibujarOpciones(categorias, categoriasDe(v.tipo), v.categoria);
-  dibujarOpciones($('opciones-medio'), MEDIOS, v.medio);
+  dibujarOpciones($('opciones-medio'), v.listas.medios, v.medio);
 
   campo('monto').value = v.monto;
   campo('detalle').value = v.detalle;
@@ -369,7 +367,7 @@ function ajustarSegunActividad(/** @type {string} */ actividad) {
   $('campo-ejercicios').hidden = actividad !== 'fuerza';
   $('etiqueta-detalle-deporte').textContent = actividad === 'otro' ? 'Qué fue' : 'Detalle (opcional)';
   campo('detalle-deporte').placeholder =
-    actividad === 'otro' ? 'caminar, bici, limpiar el fondo…' : 'con Thiago, si dolió algo…';
+    actividad === 'otro' ? 'caminar, bici, limpiar el fondo…' : 'con amigos, si dolió algo…';
   campo('km').placeholder = actividad === 'otro' ? 'opcional' : '3,2';
   actualizarRitmo();
 }
@@ -1146,6 +1144,44 @@ export function conectarAjustes(alAbrir) {
     const { clientX: x, clientY: y } = /** @type {MouseEvent} */ (evento);
     if (evento.target === panel && (x < caja.left || x > caja.right || y < caja.top || y > caja.bottom)) panel.close();
   });
+}
+
+const NOMBRES_DE_LISTAS = /** @type {const} */ ([
+  ['egreso', 'Categorías de egreso'],
+  ['ingreso', 'Categorías de ingreso'],
+  ['medios', 'Medios de pago'],
+]);
+
+/**
+ * Las categorías y los medios en los ajustes: cada uno con su ✕ para quitarlo y un campo chico
+ * para agregar.
+ *
+ * @param {import('./categorias.js').Listas} listas
+ * @param {{alAgregar: (clave: keyof import('./categorias.js').Listas, texto: string) => string, alQuitar: (clave: keyof import('./categorias.js').Listas, nombre: string) => string}} acciones
+ *   devuelven el error ('' si salió bien)
+ */
+export function dibujarListasEditables(listas, { alAgregar, alQuitar }) {
+  $('listas-editables').replaceChildren(
+    ...NOMBRES_DE_LISTAS.map(([clave, titulo]) => {
+      const error = el('p', { class: 'error' });
+      const chips = listas[clave].map((nombre) => {
+        const quitar = el('button', { type: 'button', class: 'chip-quitar', 'aria-label': `Quitar ${nombre}` }, '✕');
+        quitar.addEventListener('click', () => {
+          error.textContent = alQuitar(clave, nombre);
+        });
+        return el('span', { class: 'chip' }, conMayuscula(nombre), quitar);
+      });
+      const entrada = /** @type {HTMLInputElement} */ (el('input', { type: 'text', placeholder: 'Agregar…', maxlength: '30', 'aria-label': `Agregar a ${titulo.toLowerCase()}` }));
+      const formulario = el('form', { class: 'agregar-a-lista' }, entrada, el('button', { type: 'submit', 'aria-label': 'Agregar' }, '+'));
+      formulario.addEventListener('submit', (evento) => {
+        evento.preventDefault();
+        error.textContent = alAgregar(clave, entrada.value);
+        // Si salió bien, se vuelve a dibujar todo; el foco queda en el campo para seguir agregando.
+        if (!error.textContent) /** @type {HTMLInputElement | null} */ (document.querySelector(`[aria-label="${entrada.getAttribute('aria-label')}"]`))?.focus();
+      });
+      return el('div', { class: 'grupo-objetivos' }, el('h3', {}, titulo), el('div', { class: 'chips' }, ...chips), formulario, error);
+    }),
+  );
 }
 
 const POR = { día: 'por día', semana: 'por semana', mes: 'por mes' };

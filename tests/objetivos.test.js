@@ -2,11 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OBJETIVOS, completarObjetivos, leerObjetivos, metaDelPeriodo } from '../js/objetivos.js';
 
-test('completarObjetivos: sin nada guardado usa las metas de S03 y deja el resto vacío', () => {
+test('completarObjetivos: sin nada guardado, todos vacíos', () => {
   const o = completarObjetivos(null);
-  assert.equal(o.corridas, 4);
-  assert.equal(o.fuerza, 2);
-  assert.equal(o.kcal, null);
+  assert.ok(Object.values(o).every((v) => v === null));
   assert.equal(Object.keys(o).length, OBJETIVOS.length);
 });
 

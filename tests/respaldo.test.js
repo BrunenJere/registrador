@@ -47,12 +47,12 @@ test('armarRespaldo y leerRespaldo van y vuelven sin perder nada', () => {
   assert.equal(contenido.app, 'registrador');
   assert.equal(contenido.version, 2);
   assert.equal(contenido.fecha, MOMENTO);
-  assert.deepEqual(leerRespaldo(texto), { registros, guardados: [GUARDADO], alimentos: [ALIMENTO], objetivos: null });
+  assert.deepEqual(leerRespaldo(texto), { registros, guardados: [GUARDADO], alimentos: [ALIMENTO], objetivos: null, listas: null });
 });
 
 test('un respaldo de la versión 1 se sigue leyendo: sin guardados y sin tabla', () => {
   const texto = JSON.stringify({ app: 'registrador', version: 1, fecha: MOMENTO, registros: [registro('a')] });
-  assert.deepEqual(leerRespaldo(texto), { registros: [registro('a')], guardados: [], alimentos: null, objetivos: null });
+  assert.deepEqual(leerRespaldo(texto), { registros: [registro('a')], guardados: [], alimentos: null, objetivos: null, listas: null });
 });
 
 test('nombreDelRespaldo lleva la fecha', () => {
@@ -135,8 +135,8 @@ test('importar el mismo respaldo dos veces no duplica nada', async () => {
   const almacen = crearAlmacen(storage);
   const archivo = new Blob([armarRespaldo([registro('a'), registro('b')], MOMENTO)]);
 
-  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 2, actualizados: 0, sin_cambios: 0, guardados: 0, tabla: false, objetivos: false });
-  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 0, actualizados: 0, sin_cambios: 2, guardados: 0, tabla: false, objetivos: false });
+  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 2, actualizados: 0, sin_cambios: 0, guardados: 0, tabla: false, objetivos: false, listas: false });
+  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 0, actualizados: 0, sin_cambios: 2, guardados: 0, tabla: false, objetivos: false, listas: false });
   assert.equal(almacen.leerTodos().length, 2);
 });
 
@@ -174,4 +174,16 @@ test('importarRespaldo lee un respaldo con acentos (UTF-8)', async () => {
   const almacen = crearAlmacen(storageFalso());
   await importarRespaldo(new Blob([armarRespaldo([r], MOMENTO)]), almacen);
   assert.equal(almacen.leerTodos()[0].datos.detalle, 'jamón y café');
+});
+
+test('importarRespaldo trae las categorías y los medios sólo si en el celular nunca se cambiaron', async () => {
+  const archivo = new Blob([armarRespaldo([], MOMENTO, { listas: { egreso: ['casa', 'auto'], ingreso: ['sueldo'], medios: ['efectivo'] } })]);
+  const vacio = crearAlmacen(storageFalso());
+  assert.equal((await importarRespaldo(archivo, vacio)).listas, true);
+  assert.deepEqual(vacio.leerListas(), { egreso: ['casa', 'auto'], ingreso: ['sueldo'], medios: ['efectivo'] });
+
+  const propio = crearAlmacen(storageFalso());
+  propio.guardarListas({ egreso: ['comida'], ingreso: ['sueldo'], medios: ['débito'] });
+  assert.equal((await importarRespaldo(archivo, propio)).listas, false);
+  assert.deepEqual(propio.leerListas().egreso, ['comida']);
 });

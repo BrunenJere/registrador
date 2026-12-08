@@ -7,7 +7,7 @@
 // marino-*.png). Chrome en Android guarda el ícono de la app instalada y sólo lo cambia si ve
 // en el manifiesto un ícono distinto.
 
-const VERSION = 'registrador-v6';
+const VERSION = 'registrador-v7';
 
 const ARCHIVOS = [
   './',
@@ -26,6 +26,7 @@ const ARCHIVOS = [
   './js/listas.js',
   './js/numeros.js',
   './js/objetivos.js',
+  './js/categorias.js',
   './js/panel.js',
   './js/pantalla.js',
   './js/respaldo.js',

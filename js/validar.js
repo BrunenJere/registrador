@@ -1,6 +1,7 @@
 // @ts-check
 
-import { TIPOS, CATEGORIAS_INGRESO, CATEGORIAS_EGRESO, MEDIOS, MONEDAS, ACTIVIDADES, MOMENTOS } from './listas.js';
+import { LISTAS_POR_DEFECTO } from './categorias.js';
+import { TIPOS, MONEDAS, ACTIVIDADES, MOMENTOS } from './listas.js';
 import { hoyLocal, esFechaValida } from './fechas.js';
 
 // Un ID de proyecto de la bóveda: una letra mayúscula y dos dígitos (P05, C01, S03).
@@ -12,9 +13,11 @@ const FORMATO_PROYECTO = /^[A-Z]\d{2}$/;
  * @param {Pick<import('./tipos.js').Registro, 'fecha' | 'datos'>} registro
  *   alcanza con la fecha y los datos (así sirve también para un registro que todavía no se guardó)
  * @param {string} [hoy] la fecha de hoy; si no se pasa, la del celular (las pruebas pasan una fija)
+ * @param {import('./categorias.js').Listas} [listas] las categorías y los medios que se pueden
+ *   elegir (los de los ajustes; al editar, también los del registro original)
  * @returns {import('./tipos.js').ErrorDeValidacion[]} vacía si se puede guardar
  */
-export function validarFinanza(registro, hoy = hoyLocal()) {
+export function validarFinanza(registro, hoy = hoyLocal(), listas = LISTAS_POR_DEFECTO) {
   /** @type {import('./tipos.js').ErrorDeValidacion[]} */
   const errores = [];
   const { fecha, datos } = registro;
@@ -35,7 +38,7 @@ export function validarFinanza(registro, hoy = hoyLocal()) {
   if (!TIPOS.includes(datos.tipo)) {
     errores.push({ campo: 'tipo', mensaje: 'El tipo tiene que ser ingreso o egreso.' });
   } else {
-    const categorias = datos.tipo === 'ingreso' ? CATEGORIAS_INGRESO : CATEGORIAS_EGRESO;
+    const categorias = datos.tipo === 'ingreso' ? listas.ingreso : listas.egreso;
     if (!datos.categoria) {
       errores.push({ campo: 'categoria', mensaje: 'Elegí una categoría.' });
     } else if (!categorias.includes(datos.categoria)) {
@@ -67,7 +70,7 @@ export function validarFinanza(registro, hoy = hoyLocal()) {
   }
   if (!datos.medio) {
     errores.push({ campo: 'medio', mensaje: 'Elegí un medio de pago.' });
-  } else if (!MEDIOS.includes(datos.medio)) {
+  } else if (!listas.medios.includes(datos.medio)) {
     errores.push({ campo: 'medio', mensaje: `«${datos.medio}» no es un medio de pago válido.` });
   }
 
@@ -221,7 +224,7 @@ export function validarTiempo(registro, hoy = hoyLocal()) {
   }
 
   if (typeof datos.que !== 'string' || datos.que.trim() === '') {
-    errores.push({ campo: 'que', mensaje: 'Escribí en qué fue (por ejemplo, GCI o pañalera).' });
+    errores.push({ campo: 'que', mensaje: 'Escribí en qué fue (por ejemplo, trabajo o inglés).' });
   } else if (datos.que.length > 120) {
     errores.push({ campo: 'que', mensaje: 'Puede tener 120 caracteres como mucho.' });
   }

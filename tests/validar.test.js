@@ -175,3 +175,10 @@ test('tiempo: fecha, minutos entre 1 y 960 y en qué fue', () => {
   assert.deepEqual(camposTiempo({ que: '  ' }), ['que']);
   assert.deepEqual(camposTiempo({ que: 'x'.repeat(121) }), ['que']);
 });
+
+test('validarFinanza usa las categorías y los medios que se le pasan', () => {
+  const listas = { egreso: ['auto'], ingreso: ['sueldo'], medios: ['mercado pago'] };
+  const r = { fecha: HOY, datos: { tipo: 'egreso', categoria: 'auto', detalle: '', monto: 100, moneda: 'ARS', medio: 'mercado pago', proyecto: '' } };
+  assert.deepEqual(validarFinanza(r, HOY, listas), []);
+  assert.deepEqual(validarFinanza(r, HOY).map((e) => e.campo).sort(), ['categoria', 'medio']); // con las de por defecto no están
+});

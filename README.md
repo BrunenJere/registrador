@@ -3,22 +3,24 @@
 Una app web para anotar desde el celular lo que pasa en el día: **ingresos y egresos**,
 deporte, tiempo y comidas. Funciona sin internet y guarda todo en el celular.
 
-> **Herramienta personal, en desarrollo.** La pensé para mí: el objetivo es que anotar sea más
-> fácil que olvidarse. Todavía no está lista para usar.
+> Nació como herramienta personal: el objetivo es que anotar sea más fácil que olvidarse.
+> Está en uso y se puede probar; si la usás, contame qué te faltó.
 
 ## Cómo se hizo
 
-El código lo escribe una IA (Claude, de Anthropic) a partir de una especificación que armé yo:
+El código lo escribió una IA (Claude, de Anthropic) a partir de una especificación que armé yo:
 qué tiene que hacer cada función, cómo se guardan los datos y qué se prueba. Cada función se
-revisa conmigo antes de pasar a la siguiente. 
+revisó conmigo antes de pasar a la siguiente.
 
-## Qué hace 
+## Qué hace
 
 - Se instala en Android desde Chrome ("Agregar a la pantalla principal") y abre sin conexión.
-- Los datos quedan en localStorage. No hay servidor, cuenta ni
-  base de datos, y no se envía nada a ningún lado.
+- Los datos quedan en el celular (localStorage). No hay servidor, cuenta ni base de datos, y no
+  se envía nada a ningún lado.
+- Las categorías de ingresos y egresos y los medios de pago se agregan y se quitan desde los
+  ajustes. Quitar una no cambia lo ya anotado.
 - Muestra gráficos del día, la semana o el mes (comidas, deporte, plata y tiempo) contra
-  objetivos propios, que quedan sólo en el celular.
+  objetivos propios, que se cargan en los ajustes y quedan sólo en el celular.
 - Copia el detalle de una semana o de un día como texto (la plata, en filas CSV), y permite
   descargar e importar un respaldo en JSON.
 - No usa IA: todo funciona con reglas propias, para que ande sin internet.
@@ -27,18 +29,18 @@ revisa conmigo antes de pasar a la siguiente.
 
 | Parte | Qué incluye | Estado |
 |---|---|---|
-| Plata | Ingresos y egresos, respaldo, uso sin conexión | Hecha |
+| Plata | Ingresos y egresos, con categorías y medios propios | Hecha |
 | Deporte | Correr, fuerza y otras actividades, con el resumen de la semana | Hecha |
-| Registros y Configuración | Ver el día o la semana; copiar el detalle | Hecha |
 | Tiempo | Minutos y en qué fueron, con las horas por tema | Hecha |
-| Guardados | Sesiones y comidas que completan el formulario | Hecha |
 | Comidas | Con calorías y macros desde una hoja de cálculo (CSV) | Hecha |
-| Gráficos y objetivos | Registros con gráficos del día, la semana o el mes contra objetivos que se cambian en los ajustes | Hecha |
+| Guardados | Sesiones y comidas que completan el formulario | Hecha |
+| Registros | Gráficos del día, la semana o el mes contra objetivos propios | Hecha |
+| Respaldo | Descargar e importar todo en un archivo | Hecha |
 | Texto libre y voz | Escribir o dictar una frase y que la app la entienda | Postergado |
 
 ## Stack
 
-HTML, CSS y JavaScript. Tipos con JSDoc y `// @ts-check`.
+HTML, CSS y JavaScript, sin dependencias. Tipos con JSDoc y `// @ts-check`.
 Publicado con GitHub Pages.
 
 ## Pruebas
