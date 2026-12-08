@@ -2,8 +2,12 @@
 //
 // AL PUBLICAR UN CAMBIO hay que subir el número de VERSION. Si no, el celular sigue usando la
 // copia vieja. Y si se agrega un archivo a la app, hay que sumarlo a ARCHIVOS.
+//
+// SI CAMBIA EL ÍCONO, el archivo tiene que cambiar de nombre (07/12/2026: icono-*.png pasó a
+// marino-*.png). Chrome en Android guarda el ícono de la app instalada y sólo lo cambia si ve
+// en el manifiesto un ícono distinto.
 
-const VERSION = 'registrador-v5';
+const VERSION = 'registrador-v6';
 
 const ARCHIVOS = [
   './',
@@ -29,14 +33,18 @@ const ARCHIVOS = [
   './js/textos.js',
   './js/tiempo.js',
   './js/validar.js',
-  './iconos/icono.svg',
-  './iconos/icono-192.png',
-  './iconos/icono-512.png',
+  './iconos/marino.svg',
+  './iconos/marino-192.png',
+  './iconos/marino-512.png',
 ];
 
-// Al instalarse: guardar la copia de todos los archivos.
+// Al instalarse: guardar la copia de todos los archivos. Se piden con cache: 'reload' para que
+// vengan de internet y no de la memoria del navegador: GitHub Pages deja guardar cada archivo
+// 10 minutos, y si no, una versión nueva podía quedar con un archivo de la anterior.
 self.addEventListener('install', (evento) => {
-  evento.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(ARCHIVOS)));
+  evento.waitUntil(
+    caches.open(VERSION).then((cache) => cache.addAll(ARCHIVOS.map((archivo) => new Request(archivo, { cache: 'reload' })))),
+  );
 });
 
 // Al activarse: borrar las copias de versiones viejas. Sólo las del registrador, porque todas
