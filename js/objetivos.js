@@ -9,7 +9,8 @@ import { leerEntero, leerMonto } from './numeros.js';
 // Cada objetivo tiene su propio período, el que tiene sentido para lo que mide:
 // - comidas: por día (lo que se come se mide en el día);
 // - deporte y tiempo: por semana (la rutina de S03 es semanal);
-// - plata: por mes (el presupuesto de la bóveda es mensual).
+// - plata: por mes (el presupuesto de la bóveda es mensual);
+// - los km del año: por año (§18, "600 km corridos en el año").
 //
 // Los valores se guardan sólo en el celular (localStorage y respaldo), nunca en el código: el repo
 // es público y las calorías o los macros son datos de salud. Todos arrancan vacíos: cada uno pone
@@ -20,8 +21,8 @@ import { leerEntero, leerMonto } from './numeros.js';
  * @property {string} clave
  * @property {'comidas' | 'deporte' | 'tiempo' | 'plata'} grupo
  * @property {string} etiqueta
- * @property {string} unidad      "kcal", "g", "km", "h", "$" o "" (sesiones)
- * @property {'día' | 'semana' | 'mes'} por
+ * @property {string} unidad      "kcal", "g", "km", "h", "$", "días" o "" (sesiones)
+ * @property {'día' | 'semana' | 'mes' | 'año'} por
  * @property {'entero' | 'decimal' | 'monto'} tipo cómo se lee lo escrito
  * @property {number} maximo      para no aceptar un número escrito de más
  */
@@ -32,10 +33,13 @@ export const OBJETIVOS = Object.freeze([
   { clave: 'proteinas', grupo: 'comidas', etiqueta: 'Proteínas', unidad: 'g', por: 'día', tipo: 'decimal', maximo: 1000 },
   { clave: 'carbohidratos', grupo: 'comidas', etiqueta: 'Carbohidratos', unidad: 'g', por: 'día', tipo: 'decimal', maximo: 1000 },
   { clave: 'grasas', grupo: 'comidas', etiqueta: 'Grasas', unidad: 'g', por: 'día', tipo: 'decimal', maximo: 1000 },
+  // Día entrenado: un día con cualquier registro de ejercicio (§18). Va primero: es el objetivo principal.
+  { clave: 'diasEntrenados', grupo: 'deporte', etiqueta: 'Días entrenados', unidad: 'días', por: 'semana', tipo: 'entero', maximo: 7 },
   { clave: 'corridas', grupo: 'deporte', etiqueta: 'Corridas', unidad: '', por: 'semana', tipo: 'entero', maximo: 21 },
   { clave: 'fuerza', grupo: 'deporte', etiqueta: 'Sesiones de fuerza', unidad: '', por: 'semana', tipo: 'entero', maximo: 21 },
   { clave: 'km', grupo: 'deporte', etiqueta: 'Km corriendo', unidad: 'km', por: 'semana', tipo: 'decimal', maximo: 300 },
   { clave: 'horasDeporte', grupo: 'deporte', etiqueta: 'Horas de entrenamiento', unidad: 'h', por: 'semana', tipo: 'decimal', maximo: 60 },
+  { clave: 'kmAnio', grupo: 'deporte', etiqueta: 'Km corriendo en el año', unidad: 'km', por: 'año', tipo: 'decimal', maximo: 10000 },
   { clave: 'horasTiempo', grupo: 'tiempo', etiqueta: 'Horas anotadas en Tiempo', unidad: 'h', por: 'semana', tipo: 'decimal', maximo: 112 },
   { clave: 'topeEgresos', grupo: 'plata', etiqueta: 'Tope de egresos', unidad: '$', por: 'mes', tipo: 'monto', maximo: 1e10 },
 ]);
@@ -88,17 +92,19 @@ export function leerObjetivos(textos) {
 }
 
 /**
- * Un objetivo llevado a otro período: 4 corridas por semana son ~17,7 en un mes de 31 días.
- * Las semanas tienen 7 días; los meses, los suyos.
+ * Un objetivo llevado a otro período: 4 corridas por semana son ~17,7 en un mes de 31 días; 600 km
+ * en el año son ~147,9 en los primeros 90 días ("por dónde habría que ir").
+ * Las semanas tienen 7 días; los meses y los años, los suyos.
  *
  * @param {number | null} valor
- * @param {'día' | 'semana' | 'mes'} por el período del objetivo
+ * @param {'día' | 'semana' | 'mes' | 'año'} por el período del objetivo
  * @param {number} dias los días del período que se mira
- * @param {number} [diasDelMes] si el objetivo es por mes, cuántos días tiene ese mes
+ * @param {number} [diasDelObjetivo] si el objetivo es por mes o por año, cuántos días tiene ese
+ *   mes o ese año (si no se pasa: 30 o 365)
  * @returns {number | null}
  */
-export function metaDelPeriodo(valor, por, dias, diasDelMes = 30) {
+export function metaDelPeriodo(valor, por, dias, diasDelObjetivo) {
   if (valor === null) return null;
-  const diasDelObjetivo = por === 'día' ? 1 : por === 'semana' ? 7 : diasDelMes;
-  return Math.round((valor * dias * 10) / diasDelObjetivo) / 10;
+  const divisor = por === 'día' ? 1 : por === 'semana' ? 7 : (diasDelObjetivo ?? (por === 'mes' ? 30 : 365));
+  return Math.round((valor * dias * 10) / divisor) / 10;
 }

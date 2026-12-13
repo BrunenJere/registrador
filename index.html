@@ -46,6 +46,9 @@
         </div>
         <p class="error" id="error-fecha"></p>
 
+        <!-- Hábitos de la fecha de arriba: un toque marca hecho o no hecho. Sólo aparece si hay hábitos. -->
+        <div id="franja-habitos" class="franja-habitos" role="group" aria-label="Hábitos del día" hidden></div>
+
         <form id="formulario" novalidate autocomplete="off">
           <div class="campo">
             <div class="opciones segmentado" id="opciones-tipo" role="radiogroup" aria-label="Tipo">
@@ -228,6 +231,15 @@
             <button type="submit" class="boton-principal">Guardar objetivos</button>
           </div>
         </form>
+      </details>
+
+      <details class="seccion-ajustes">
+        <summary>Hábitos</summary>
+        <div id="habitos-editables"></div>
+        <p class="ayuda">
+          La meta son los días por semana, de 1 a 7. Se marcan arriba de Anotar. Quitar un hábito no borra los días
+          ya marcados.
+        </p>
       </details>
 
       <details class="seccion-ajustes">

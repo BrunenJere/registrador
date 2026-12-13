@@ -2,6 +2,7 @@
 
 import { completarListas } from './categorias.js';
 import { momentoLocal } from './fechas.js';
+import { completarHabitos } from './habitos.js';
 import { leerTextoDeArchivo } from './textos.js';
 
 // El respaldo es un archivo JSON con todos los registros, los guardados y la tabla de alimentos.
@@ -11,7 +12,8 @@ import { leerTextoDeArchivo } from './textos.js';
 // Versión 2 (14/11/2026): suma los guardados y la tabla de alimentos. Un respaldo de la versión 1
 // (sólo registros) se sigue pudiendo importar. Desde el 07/12/2026 lleva también los objetivos;
 // es un campo opcional, así que sigue siendo la versión 2 (una app vieja lo ignora). Lo mismo con
-// las categorías y los medios, desde el mismo día.
+// las categorías y los medios, desde el mismo día, y con la lista de hábitos, desde el 13/12/2026
+// (los días hechos son registros, así que ya venían).
 //
 // Casi todo acá es puro (recibe datos, devuelve datos) y tiene pruebas. Lo único que necesita
 // el navegador es descargarRespaldo, que hace la descarga.
@@ -25,6 +27,7 @@ const VERSION = 2;
  * @property {import('./tipos.js').Alimento[]} [alimentos]
  * @property {Record<string, unknown> | null} [objetivos]
  * @property {Record<string, unknown> | null} [listas] las categorías y los medios
+ * @property {import('./habitos.js').Habito[]} [habitos] la lista de hábitos
  */
 
 /**
@@ -35,8 +38,8 @@ const VERSION = 2;
  * @param {Extras} [extras]
  * @returns {string} el JSON, con sangría para que se pueda leer si se abre el archivo
  */
-export function armarRespaldo(registros, momento, { guardados = [], alimentos = [], objetivos = null, listas = null } = {}) {
-  return JSON.stringify({ app: APP, version: VERSION, fecha: momento, registros, guardados, alimentos, objetivos, listas }, null, 2);
+export function armarRespaldo(registros, momento, { guardados = [], alimentos = [], objetivos = null, listas = null, habitos = [] } = {}) {
+  return JSON.stringify({ app: APP, version: VERSION, fecha: momento, registros, guardados, alimentos, objetivos, listas, habitos }, null, 2);
 }
 
 /**
@@ -53,7 +56,7 @@ export function nombreDelRespaldo(momento) {
  * trae sólo registros: los guardados vienen vacíos y los alimentos, null (no trae tabla).
  *
  * @param {string} texto
- * @returns {{registros: import('./tipos.js').Registro[], guardados: import('./tipos.js').Guardado[], alimentos: import('./tipos.js').Alimento[] | null, objetivos: Record<string, unknown> | null, listas: Record<string, unknown> | null}}
+ * @returns {{registros: import('./tipos.js').Registro[], guardados: import('./tipos.js').Guardado[], alimentos: import('./tipos.js').Alimento[] | null, objetivos: Record<string, unknown> | null, listas: Record<string, unknown> | null, habitos: import('./habitos.js').Habito[]}}
  */
 export function leerRespaldo(texto) {
   let respaldo;
@@ -98,7 +101,10 @@ export function leerRespaldo(texto) {
   }
   /** Un objeto opcional del respaldo (objetivos, listas), o null si no viene o no es un objeto. */
   const objeto = (/** @type {unknown} */ x) => (x && typeof x === 'object' && !Array.isArray(x) ? /** @type {Record<string, unknown>} */ (x) : null);
-  return { registros: respaldo.registros, guardados, alimentos, objetivos: objeto(respaldo.objetivos), listas: objeto(respaldo.listas) };
+  // Los hábitos son opcionales: un respaldo anterior al 13/12/2026 no los trae (queda []). Lo que
+  // venga mal se deja afuera, no frena la importación.
+  const habitos = completarHabitos(respaldo.habitos);
+  return { registros: respaldo.registros, guardados, alimentos, objetivos: objeto(respaldo.objetivos), listas: objeto(respaldo.listas), habitos };
 }
 
 /**
@@ -157,7 +163,7 @@ export function unirRegistros(actuales, delRespaldo) {
  *
  * @param {Blob} archivo el archivo elegido (File es un tipo de Blob)
  * @param {ReturnType<typeof import('./almacen.js').crearAlmacen>} almacen
- * @returns {Promise<{agregados: number, actualizados: number, sin_cambios: number, guardados: number, tabla: boolean, objetivos: boolean, listas: boolean}>}
+ * @returns {Promise<{agregados: number, actualizados: number, sin_cambios: number, guardados: number, tabla: boolean, objetivos: boolean, listas: boolean, habitos: boolean}>}
  */
 export async function importarRespaldo(archivo, almacen) {
   const respaldo = leerRespaldo(leerTextoDeArchivo(new Uint8Array(await archivo.arrayBuffer())));
@@ -175,7 +181,10 @@ export async function importarRespaldo(archivo, almacen) {
   // Lo mismo con las categorías y los medios.
   const listas = respaldo.listas !== null && almacen.leerListas() === null;
   if (listas) almacen.guardarListas(completarListas(respaldo.listas));
-  return { agregados, actualizados, sin_cambios, guardados: unidos.agregados, tabla, objetivos, listas };
+  // Y con los hábitos: se toman si en el celular no hay ninguno.
+  const habitos = respaldo.habitos.length > 0 && almacen.leerHabitos().length === 0;
+  if (habitos) almacen.guardarHabitos(respaldo.habitos);
+  return { agregados, actualizados, sin_cambios, guardados: unidos.agregados, tabla, objetivos, listas, habitos };
 }
 
 /**

@@ -458,6 +458,23 @@ summary {
   border-radius: 999px;
 }
 
+/* Registros tiene cuatro vistas (Día, Semana, Mes, Año): los botones se achican para que la fecha
+   entre al lado en un celular. */
+#pestana-registros .fila-superior {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+#opciones-vista button {
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 0.88rem;
+}
+
+#pestana-registros .fila-superior input[type='date'] {
+  padding: 8px 8px;
+  font-size: 0.85rem;
+}
+
 .rango {
   margin: 4px 2px 12px;
   color: var(--texto-suave);
@@ -605,6 +622,7 @@ summary {
 }
 
 .avance-pista {
+  position: relative; /* para la raya de "a la fecha" */
   height: 8px;
   margin-top: 4px;
   background: var(--pista);
@@ -616,6 +634,16 @@ summary {
   height: 100%;
   background: var(--principal);
   border-radius: 999px;
+}
+
+/* Por dónde habría que ir a la fecha (vista Año): una raya fina sobre la barra. */
+.avance-marca {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--egreso);
 }
 
 .avance-relleno.serie-1,
@@ -943,6 +971,133 @@ summary {
   border: none;
   border-radius: var(--radio);
   cursor: pointer;
+}
+
+/* ---------- Hábitos (§18) ---------- */
+
+/* La franja de Anotar: un botón por hábito, con una tilde redonda. Marcado = relleno marino. */
+.franja-habitos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 16px;
+}
+
+.habito {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 14px 6px 8px;
+  font: inherit;
+  font-size: 0.95rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.habito .tilde {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 0.8rem;
+  border: 1.5px solid var(--texto-suave);
+  border-radius: 50%;
+}
+
+.habito[aria-pressed='true'] {
+  color: var(--principal-texto);
+  background: var(--principal);
+  border-color: var(--principal);
+  font-weight: 600;
+}
+
+.habito[aria-pressed='true'] .tilde {
+  color: var(--principal);
+  background: var(--principal-texto);
+  border-color: var(--principal-texto);
+}
+
+/* En los ajustes: nombre, meta, "de 7" y la ✕. */
+.fila-habito {
+  display: grid;
+  grid-template-columns: 1fr 48px auto 32px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.fila-habito input[type='text'],
+.agregar-habito input[type='text'] {
+  min-height: 40px;
+  padding: 8px 10px;
+}
+
+.fila-habito input[type='text'] {
+  text-align: center;
+}
+
+.fila-habito .unidad {
+  color: var(--texto-suave);
+  font-size: 0.85rem;
+}
+
+.agregar-habito {
+  display: grid;
+  grid-template-columns: 1fr 56px 44px;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.agregar-habito button {
+  font: inherit;
+  font-size: 1.2rem;
+  color: var(--principal-texto);
+  background: var(--principal);
+  border: none;
+  border-radius: var(--radio);
+  cursor: pointer;
+}
+
+/* En Registros: el nombre, una casilla por día de la semana y "4 / 5". */
+.fila-habito-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.fila-habito-panel + .fila-habito-panel {
+  margin-top: 10px;
+}
+
+.dias-habito {
+  display: flex;
+  gap: 3px;
+}
+
+.dia-habito {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 0.7rem;
+  color: var(--texto-suave);
+  background: var(--pista);
+  border-radius: 6px;
+}
+
+.dia-habito.hecho {
+  color: var(--principal-texto);
+  background: var(--principal);
+}
+
+.dia-habito.hoy {
+  outline: 1.5px solid var(--texto-suave);
+  outline-offset: 1px;
 }
 
 /* Objetivos: etiqueta a la izquierda, número y unidad a la derecha. */

@@ -10,6 +10,7 @@ import {
   resumenDeSesion,
   resumenDeSemana,
   filaSemanalS03,
+  diasEntrenados,
 } from '../js/deporte.js';
 
 const SENTADILLA = { nombre: 'sentadilla', series: 3, repeticiones: 12, kg: 12.5 };
@@ -89,7 +90,20 @@ test('resumenDeSemana: cuenta sólo esa semana, sin anuladas', () => {
     sesion({ fecha: '2026-11-08', km: 3.1, minutos: 31, anulado: true }), // anulada
     sesion({ fecha: '2026-11-09', km: 3.5, minutos: 35 }), // la semana siguiente
   ];
-  assert.deepEqual(resumenDeSemana(lista, '2026-11-02'), { corridas: 2, fuerza: 1, km: 6.5, minutos: 130 });
+  // Días entrenados: 02/11, 03/11 (dos sesiones, un día) y 07/11. El 08/11 está anulado.
+  assert.deepEqual(resumenDeSemana(lista, '2026-11-02'), { corridas: 2, fuerza: 1, km: 6.5, minutos: 130, dias: 3 });
+});
+
+test('diasEntrenados: cualquier actividad cuenta, dos sesiones el mismo día cuentan uno', () => {
+  const lista = [
+    sesion({ fecha: '2026-11-02' }),
+    sesion({ fecha: '2026-11-02', actividad: 'fuerza', km: null }),
+    sesion({ fecha: '2026-11-03', actividad: 'otro', km: null, detalle: 'bici' }),
+    sesion({ fecha: '2026-11-04', anulado: true }),
+    { ...sesion({ fecha: '2026-11-05' }), clase: 'finanza' }, // no es ejercicio
+  ];
+  assert.equal(diasEntrenados(lista), 2);
+  assert.equal(diasEntrenados([]), 0);
 });
 
 test('filaSemanalS03: la fila de Métricas, con el peso vacío', () => {

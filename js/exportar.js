@@ -49,12 +49,14 @@ function campoCSV(valor) {
  * - plata: la fila CSV del historial;
  * - deporte: "2026-11-02 · correr · 3,2 km · 32 min · 10:00 min/km";
  * - tiempo: "2026-11-14 · 90 min · GCI";
- * - comida: "2026-11-14 · almuerzo · milanesa x1 · 850 kcal".
+ * - comida: "2026-11-14 · almuerzo · milanesa x1 · 850 kcal";
+ * - hábito: "2026-12-14 · Lectura: hecho".
  *
  * @param {import('./tipos.js').Registro} registro
  * @returns {string}
  */
 export function lineaDeRegistro(registro) {
+  if (registro.clase === 'habito') return `${registro.fecha} · ${registro.datos.habito}: hecho`;
   if (registro.clase === 'ejercicio') return `${registro.fecha} · ${resumenDeSesion(registro.datos)}`;
   if (registro.clase === 'tiempo') return `${registro.fecha} · ${resumenDeTiempo(registro.datos)}`;
   if (registro.clase === 'comida') return `${registro.fecha} · ${resumenDeComida(registro.datos)}`;

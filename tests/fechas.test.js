@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hoyLocal, momentoLocal, esFechaValida, mesDe, sumarDias, lunesDe, periodoDe } from '../js/fechas.js';
+import { hoyLocal, momentoLocal, esFechaValida, mesDe, sumarDias, lunesDe, periodoDe, semanasEntre } from '../js/fechas.js';
 
 // Las pruebas corren con la zona horaria de Argentina, sea cual sea la de la computadora.
 process.env.TZ = 'America/Argentina/Buenos_Aires';
@@ -67,4 +67,19 @@ test('periodoDe: día, semana de lunes a domingo y mes entero', () => {
   assert.deepEqual(periodoDe('semana', '2026-12-10'), { desde: '2026-12-07', hasta: '2026-12-13', dias: 7 });
   assert.deepEqual(periodoDe('mes', '2026-12-10'), { desde: '2026-12-01', hasta: '2026-12-31', dias: 31 });
   assert.deepEqual(periodoDe('mes', '2028-02-15'), { desde: '2028-02-01', hasta: '2028-02-29', dias: 29 }); // bisiesto
+});
+
+test('periodoDe: el año, con los bisiestos', () => {
+  assert.deepEqual(periodoDe('año', '2027-06-15'), { desde: '2027-01-01', hasta: '2027-12-31', dias: 365 });
+  assert.deepEqual(periodoDe('año', '2028-03-01'), { desde: '2028-01-01', hasta: '2028-12-31', dias: 366 });
+  assert.equal(periodoDe('año', '2100-01-01').dias, 365); // centenario no divisible por 400
+  assert.equal(periodoDe('año', '2000-01-01').dias, 366);
+});
+
+test('semanasEntre: los lunes de las semanas que tocan el período', () => {
+  const semanas = semanasEntre('2027-01-01', '2027-12-31');
+  assert.equal(semanas[0], '2026-12-28'); // 2027 arranca un viernes
+  assert.equal(semanas.at(-1), '2027-12-27'); // la del viernes 31/12
+  assert.equal(semanas.length, 53);
+  assert.deepEqual(semanasEntre('2026-12-07', '2026-12-13'), ['2026-12-07']);
 });

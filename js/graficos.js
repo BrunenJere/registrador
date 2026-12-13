@@ -121,9 +121,11 @@ export function dona({ segmentos, avance, centro, debajo, descripcion }) {
  * @param {string} [p.unidad]  si no hay objetivo, va después del valor ("g")
  * @param {number | null} p.avance valor / objetivo, o null
  * @param {number} [p.serie]   el color de la serie (1 a 3); sin serie, el color principal
+ * @param {number | null} [p.marca] dónde habría que estar a la fecha, de 0 a 1 del objetivo (§18):
+ *   una raya fina sobre la barra. Sin marca, no se dibuja
  * @returns {HTMLElement}
  */
-export function barraDeAvance({ etiqueta, nota = '', valor, meta, unidad = '', avance, serie }) {
+export function barraDeAvance({ etiqueta, nota = '', valor, meta, unidad = '', avance, serie, marca = null }) {
   const muestra = serie ? h('span', { class: `muestra serie-${serie}`, 'aria-hidden': 'true' }) : '';
   const cifra = meta
     ? h('span', { class: 'avance-cifra' }, h('strong', {}, valor), ` / ${meta}`)
@@ -135,7 +137,9 @@ export function barraDeAvance({ etiqueta, nota = '', valor, meta, unidad = '', a
       class: `avance-relleno${serie ? ` serie-${serie}` : ''}${avance > 1 ? ' pasado' : ''}`,
       style: `width: ${Math.min(avance, 1) * 100}%`,
     });
-    fila.append(h('div', { class: 'avance-pista', title: `${porcentaje} % del objetivo` }, relleno));
+    const pista = h('div', { class: 'avance-pista', title: `${porcentaje} % del objetivo` }, relleno);
+    if (marca !== null && marca > 0) pista.append(h('div', { class: 'avance-marca', style: `left: ${Math.min(marca, 1) * 100}%`, 'aria-hidden': 'true' }));
+    fila.append(pista);
   }
   return fila;
 }
@@ -174,9 +178,13 @@ export function barrasHorizontales(items) {
  * @param {(valor: number) => string} p.formato
  * @param {string} p.descripcion para lectores de pantalla
  * @param {string} p.hoy "aaaa-mm-dd", para marcarlo
+ * @param {(fecha: string) => string} [p.etiquetaDe] el texto debajo de cada columna; si no se pasa,
+ *   la inicial del día en una semana o algunos días del mes. En el año, el mes (§18)
+ * @param {(fecha: string) => string} [p.nombreDe] cómo se nombra cada columna al tocarla; si no,
+ *   "dd/mm"
  * @returns {SVGElement}
  */
-export function columnasPorDia({ dias, meta, formato, descripcion, hoy }) {
+export function columnasPorDia({ dias, meta, formato, descripcion, hoy, etiquetaDe, nombreDe }) {
   const ancho = 320;
   const alto = 120;
   const abajo = 18; // lugar para el número de cada día
@@ -195,7 +203,8 @@ export function columnasPorDia({ dias, meta, formato, descripcion, hoy }) {
     const x = i * paso + (paso - anchoColumna) / 2;
     const altoColumna = (d.valor / maximo) * util;
     const [anio, mes, dia] = d.fecha.split('-').map(Number);
-    const texto = `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}: ${formato(d.valor)}`;
+    const nombre = nombreDe ? nombreDe(d.fecha) : `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}`;
+    const texto = `${nombre}: ${formato(d.valor)}`;
     if (altoColumna > 0) {
       const r = Math.min(4, anchoColumna / 2, altoColumna);
       const y = alto - abajo - altoColumna;
@@ -205,7 +214,13 @@ export function columnasPorDia({ dias, meta, formato, descripcion, hoy }) {
     }
     // Zona para tocar: toda la altura, más grande que la columna.
     grafico.append(s('rect', { x: i * paso, y: 0, width: paso, height: alto - abajo, class: 'columnas-toque' }, titulo(texto)));
-    const etiqueta = esSemana ? INICIAL[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()] : [1, 8, 15, 22, 29].includes(dia) ? String(dia) : '';
+    const etiqueta = etiquetaDe
+      ? etiquetaDe(d.fecha)
+      : esSemana
+        ? INICIAL[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()]
+        : [1, 8, 15, 22, 29].includes(dia)
+          ? String(dia)
+          : '';
     if (etiqueta) grafico.append(s('text', { x: i * paso + paso / 2, y: alto - 4, class: 'columnas-dia', 'text-anchor': 'middle' }, etiqueta));
   });
 

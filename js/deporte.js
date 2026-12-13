@@ -155,25 +155,42 @@ export function resumenDeSesion(d, { corto = false } = {}) {
   return partes.join(' · ');
 }
 
+// ---------- Días entrenados ----------
+
+/**
+ * Cuántos días distintos tienen algún registro de ejercicio (§18). Cualquier actividad cuenta
+ * (correr, fuerza u otro) y dos sesiones el mismo día cuentan un día. No cuenta los anulados.
+ * No filtra por fecha: recibe los registros del período que se quiere contar.
+ *
+ * @param {import('./tipos.js').Registro[]} registros
+ * @returns {number}
+ */
+export function diasEntrenados(registros) {
+  const dias = new Set();
+  for (const r of registros) {
+    if (r.clase === 'ejercicio' && !r.anulado) dias.add(r.fecha);
+  }
+  return dias.size;
+}
+
 // ---------- La semana ----------
 
 /**
  * Lo de una semana, para la fila de Métricas de S03 y el indicador de las 168 h.
  * - corridas y fuerza: cuántas sesiones;
  * - km: sólo los de las corridas (caminar o la bici no son parte de lo que mide S03);
- * - minutos: de todas las actividades (es el entrenamiento real de la semana).
+ * - minutos: de todas las actividades (es el entrenamiento real de la semana);
+ * - dias: días entrenados (§18).
  *
  * @param {import('./tipos.js').Registro[]} registros
  * @param {string} lunes el lunes de la semana, "aaaa-mm-dd"
- * @returns {{corridas: number, fuerza: number, km: number, minutos: number}}
+ * @returns {{corridas: number, fuerza: number, km: number, minutos: number, dias: number}}
  */
 export function resumenDeSemana(registros, lunes) {
   const domingo = sumarDias(lunes, 6);
-  const semana = { corridas: 0, fuerza: 0, km: 0, minutos: 0 };
-  for (const r of registros) {
-    if (r.clase !== 'ejercicio' || r.anulado) continue;
-    if (r.fecha < lunes || r.fecha > domingo) continue;
-    const d = r.datos;
+  const semana = { corridas: 0, fuerza: 0, km: 0, minutos: 0, dias: 0 };
+  const deLaSemana = registros.filter((r) => r.clase === 'ejercicio' && !r.anulado && r.fecha >= lunes && r.fecha <= domingo);
+  for (const { datos: d } of deLaSemana) {
     if (d.actividad === 'correr') {
       semana.corridas++;
       semana.km += d.km ?? 0;
@@ -182,6 +199,7 @@ export function resumenDeSemana(registros, lunes) {
     semana.minutos += d.minutos ?? 0;
   }
   semana.km = Math.round(semana.km * 100) / 100;
+  semana.dias = diasEntrenados(deLaSemana);
   return semana;
 }
 

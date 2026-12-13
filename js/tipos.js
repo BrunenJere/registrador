@@ -41,17 +41,25 @@
  */
 
 /**
+ * Un hábito hecho un día (§18). Que exista el registro es que está hecho.
+ *
+ * @typedef {object} DatosHabito
+ * @property {string} habito  el nombre, como está en la lista de hábitos
+ */
+
+/**
  * Un registro guardado. Lo que cambia según la clase está en `datos`.
  *
  * @typedef {object} Registro
  * @property {string} id
  * @property {number} version
- * @property {string} clase        "finanza" o "ejercicio"
+ * @property {string} clase        "finanza", "ejercicio", "tiempo", "comida" o "habito"
  * @property {string} fecha        día al que corresponde, "aaaa-mm-dd"
  * @property {string} creado       momento local con zona, "aaaa-mm-ddThh:mm:ss-03:00"
  * @property {string} actualizado  ídem, última edición
  * @property {string} texto        la frase original (vacía en la fase 1)
- * @property {any} datos  DatosFinanza si la clase es "finanza", DatosEjercicio si es "ejercicio"
+ * @property {any} datos  DatosFinanza si la clase es "finanza", DatosEjercicio si es "ejercicio",
+ *   DatosHabito si es "habito"
  * @property {string | null} exportado       momento en que se copió para Claude
  * @property {string | null} exportado_como  la línea que hoy está cargada en la bóveda
  * @property {boolean} anulado

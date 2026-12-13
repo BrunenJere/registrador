@@ -39,3 +39,20 @@ test('metaDelPeriodo lleva un objetivo a otro período', () => {
   assert.equal(metaDelPeriodo(310000, 'mes', 7, 31), 70000);
   assert.equal(metaDelPeriodo(null, 'semana', 7), null);
 });
+
+test('metaDelPeriodo: por dónde habría que ir con un objetivo del año', () => {
+  assert.equal(metaDelPeriodo(600, 'año', 90, 365), 147.9); // al 31/03/2027
+  assert.equal(metaDelPeriodo(600, 'año', 90), 147.9); // 365 si no se dice
+  assert.equal(metaDelPeriodo(600, 'año', 366, 366), 600);
+  assert.equal(metaDelPeriodo(5, 'semana', 90), 64.3); // días entrenados al 31/03
+});
+
+test('días entrenados y km del año: límites', () => {
+  const { objetivos, errores } = leerObjetivos({ diasEntrenados: '5', kmAnio: '600' });
+  assert.deepEqual(errores, []);
+  assert.equal(objetivos.diasEntrenados, 5);
+  assert.equal(objetivos.kmAnio, 600);
+  // Una semana tiene 7 días; los días son enteros.
+  assert.deepEqual(leerObjetivos({ diasEntrenados: '8', kmAnio: '0' }).errores.map((e) => e.campo).sort(), ['diasEntrenados', 'kmAnio']);
+  assert.equal(leerObjetivos({ diasEntrenados: '4,5' }).errores[0].campo, 'diasEntrenados');
+});

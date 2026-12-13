@@ -172,6 +172,62 @@ export function elegirClase(clase) {
   }
 }
 
+// ---------- Hábitos (§18) ----------
+
+/**
+ * La franja de hábitos arriba de Anotar: un botón por hábito para la fecha de arriba. Un toque lo
+ * marca hecho y otro lo desmarca. Sin hábitos en la lista, la franja no aparece.
+ *
+ * @param {{nombre: string, hecho: boolean}[]} habitos
+ * @param {(nombre: string) => void} alTocar
+ */
+export function dibujarFranjaHabitos(habitos, alTocar) {
+  const franja = $('franja-habitos');
+  franja.hidden = habitos.length === 0;
+  franja.replaceChildren(
+    ...habitos.map(({ nombre, hecho }) => {
+      const boton = el('button', { type: 'button', class: 'habito', 'aria-pressed': String(hecho) }, el('span', { class: 'tilde', 'aria-hidden': 'true' }, hecho ? '✓' : ''), nombre);
+      boton.addEventListener('click', () => alTocar(nombre));
+      return boton;
+    }),
+  );
+}
+
+/**
+ * Los hábitos en los ajustes: cada uno con su meta (que se cambia ahí mismo) y su ✕, y abajo un
+ * formulario para agregar uno.
+ *
+ * @param {import('./habitos.js').Habito[]} habitos
+ * @param {object} acciones devuelven el error ('' si salió bien)
+ * @param {(nombre: string, meta: string) => string} acciones.alAgregar
+ * @param {(nombre: string, meta: string) => string} acciones.alCambiarMeta
+ * @param {(nombre: string) => void} acciones.alQuitar
+ */
+export function dibujarHabitosEditables(habitos, { alAgregar, alCambiarMeta, alQuitar }) {
+  const error = el('p', { class: 'error' });
+  const filas = habitos.map(({ nombre, meta }) => {
+    const entradaMeta = /** @type {HTMLInputElement} */ (el('input', { type: 'text', inputmode: 'numeric', maxlength: '1', 'aria-label': `Meta de ${nombre}, días por semana` }));
+    entradaMeta.value = String(meta);
+    entradaMeta.addEventListener('change', () => {
+      error.textContent = alCambiarMeta(nombre, entradaMeta.value);
+    });
+    const quitar = el('button', { type: 'button', class: 'chip-quitar', 'aria-label': `Quitar ${nombre}` }, '✕');
+    quitar.addEventListener('click', () => alQuitar(nombre));
+    return el('div', { class: 'fila-habito' }, el('span', {}, nombre), entradaMeta, el('span', { class: 'unidad' }, 'de 7'), quitar);
+  });
+  const nombre = /** @type {HTMLInputElement} */ (el('input', { type: 'text', placeholder: 'Leer, inglés…', maxlength: '30', 'aria-label': 'Nombre del hábito' }));
+  const meta = /** @type {HTMLInputElement} */ (el('input', { type: 'text', inputmode: 'numeric', maxlength: '1', placeholder: '5', 'aria-label': 'Meta, días por semana' }));
+  const formulario = el('form', { class: 'agregar-habito' }, nombre, meta, el('button', { type: 'submit', 'aria-label': 'Agregar hábito' }, '+'));
+  formulario.addEventListener('submit', (evento) => {
+    evento.preventDefault();
+    error.textContent = alAgregar(nombre.value, meta.value);
+    // Si salió bien, se vuelve a dibujar todo; el foco queda en el nombre para seguir agregando.
+    if (!error.textContent) /** @type {HTMLInputElement | null} */ (document.querySelector('[aria-label="Nombre del hábito"]'))?.focus();
+  });
+  const vacio = habitos.length === 0 ? [el('p', { class: 'vacio' }, 'Todavía no hay hábitos.')] : [];
+  $('habitos-editables').replaceChildren(...vacio, ...filas, formulario, error);
+}
+
 /** Arriba de Anotar, una franja "Editando un registro" mientras se edita. */
 function ponerTitulo(/** @type {boolean} */ editando) {
   $('titulo-formulario').hidden = !editando;
@@ -704,17 +760,17 @@ export function conectarGuardados(donde, { alElegir, alGuardarComo, alBorrar }) 
  * @property {(id: string) => void} alBorrar
  */
 
-/** @typedef {'día' | 'semana' | 'mes'} Vista */
+/** @typedef {'día' | 'semana' | 'mes' | 'año'} Vista */
 
 /**
- * Dibuja Día | Semana | Mes y la fecha de Registros.
+ * Dibuja Día | Semana | Mes | Año y la fecha de Registros.
  *
  * @param {Vista} vista
  * @param {string} fecha "aaaa-mm-dd"
  * @param {(vista: Vista) => void} alCambiarVista
  */
 export function dibujarVistaRegistros(vista, fecha, alCambiarVista) {
-  dibujarOpciones($('opciones-vista'), ['día', 'semana', 'mes'], vista, (valor) => alCambiarVista(/** @type {Vista} */ (valor)));
+  dibujarOpciones($('opciones-vista'), ['día', 'semana', 'mes', 'año'], vista, (valor) => alCambiarVista(/** @type {Vista} */ (valor)));
   campo('dia').value = fecha;
 }
 
@@ -743,7 +799,22 @@ function mesConNombre(/** @type {string} */ fecha) {
 function nombreDelPeriodo(/** @type {Vista} */ vista, /** @type {string} */ desde, /** @type {string} */ hasta) {
   if (vista === 'día') return `${diaConNombre(desde)}/${desde.slice(0, 4)}`;
   if (vista === 'semana') return `Del ${diaConNombre(desde)} al ${diaConNombre(hasta)}`;
+  if (vista === 'año') return `Año ${desde.slice(0, 4)}`;
   return mesConNombre(desde);
+}
+
+const INICIAL_DEL_MES = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+/**
+ * Debajo de las columnas del año, la inicial del mes en la primera semana que empieza en ese mes.
+ *
+ * @param {string} lunes "aaaa-mm-dd"
+ * @param {string} anio "aaaa"
+ */
+function inicialDelMes(lunes, anio) {
+  if (!lunes.startsWith(anio)) return ''; // la semana que viene del año anterior
+  const dia = Number(lunes.slice(8, 10));
+  return dia <= 7 ? INICIAL_DEL_MES[Number(lunes.slice(5, 7)) - 1] : '';
 }
 
 /** Un número con coma decimal: 1850.5 → "1.850,5". */
@@ -777,16 +848,42 @@ const MACROS = /** @type {const} */ ([
  * @property {{minutos: number, porTema: {que: string, minutos: number}[]}} tiempo ídem
  * @property {string} periodoDeporte cómo se nombra el período del deporte y del tiempo
  * @property {Record<string, number | null>} metas los objetivos ya llevados a cada período
+ * @property {HabitosDelPanel} habitos
+ * @property {AnioDelPanel | null} anio sólo en la vista Año
  */
 
 /**
- * Las tarjetas con los gráficos: comidas, deporte, plata y tiempo.
+ * Los hábitos del período (en la vista de día, los de la semana de ese día, como el deporte).
+ *
+ * @typedef {object} HabitosDelPanel
+ * @property {(ReturnType<typeof import('./habitos.js').resumenDeHabitos>[number] & {metaPeriodo: number})[]} lista
+ *   cada hábito, con su meta llevada al período (5 por semana son 22 en un mes de 31 días)
+ * @property {string[]} dias los días del período, para las tildes de la semana
+ * @property {string} periodo cómo se nombra ("semana del 14/12", "en el mes", "en el año")
+ */
+
+/**
+ * El año, para la vista Año (§18).
+ *
+ * @typedef {object} AnioDelPanel
+ * @property {ReturnType<typeof import('./panel.js').resumenDelAnio>} resumen
+ * @property {number | null} diasPorSemana el objetivo de días entrenados tal cual (5), sin llevarlo al año
+ * @property {number | null} diasDelAnio el objetivo de días entrenados llevado al año (5 por semana → 261)
+ * @property {number | null} diasAlDia por dónde habría que ir hoy
+ * @property {number | null} kmAlDia ídem, con los km
+ */
+
+/**
+ * Las tarjetas con los gráficos: comidas, deporte, hábitos, plata y tiempo. En la vista Año, el
+ * deporte es la tarjeta del año.
  *
  * @param {DatosDelPanel} d
  */
 export function dibujarPanel(d) {
   $('rango-registros').textContent = nombreDelPeriodo(d.vista, d.desde, d.hasta);
-  const tarjetas = [tarjetaComidas(d), tarjetaDeporte(d), tarjetaPlata(d)];
+  const tarjetas = [tarjetaComidas(d), d.anio ? tarjetaDelAnio(d, d.anio) : tarjetaDeporte(d)];
+  if (d.habitos.lista.length > 0) tarjetas.push(tarjetaHabitos(d));
+  tarjetas.push(tarjetaPlata(d));
   if (d.tiempo.minutos > 0 || d.metas.horasTiempo) tarjetas.push(tarjetaTiempo(d));
   $('panel').replaceChildren(...tarjetas);
 }
@@ -830,7 +927,8 @@ function tarjetaComidas(/** @type {DatosDelPanel} */ d) {
   );
   /** @type {(Node | string)[]} */
   const contenido = [el('div', { class: 'comidas-grafico' }, grafico, barras)];
-  if (!unDia) {
+  // En el año, 365 columnas no se leen: queda el promedio.
+  if (!unDia && d.vista !== 'año') {
     contenido.push(
       el('p', { class: 'subtitulo' }, 'Kcal de cada día'),
       columnasPorDia({ dias: comidas.porDia, meta: metas.kcal, formato: (v) => `${n(Math.round(v))} kcal`, descripcion: 'Kcal de cada día', hoy: d.hoy }),
@@ -848,11 +946,112 @@ function tarjetaDeporte(/** @type {DatosDelPanel} */ d) {
   const fila = (etiqueta, valor, meta, unidad) =>
     barraDeAvance({ etiqueta, valor: n(valor), meta: meta ? `${n(meta)}${unidad ? ` ${unidad}` : ''}` : '', unidad, avance: avanceDe(valor, meta) });
   return tarjeta('Deporte', d.periodoDeporte, [
+    fila('Días entrenados', r.dias, metas.diasEntrenados, ''),
     fila('Corridas', r.corridas, metas.corridas, ''),
     fila('Fuerza', r.fuerza, metas.fuerza, ''),
     fila('Km corriendo', r.km, metas.km, 'km'),
     fila('Horas de entrenamiento', Math.round((r.minutos / 60) * 10) / 10, metas.horasDeporte, 'h'),
   ]);
+}
+
+/**
+ * El deporte del año (§18): días entrenados y km contra el objetivo del año, con la raya de por
+ * dónde habría que ir hoy; el promedio de días por semana, y los días entrenados de cada semana.
+ *
+ * @param {DatosDelPanel} d
+ * @param {AnioDelPanel} anio
+ */
+function tarjetaDelAnio(d, anio) {
+  const { metas } = d;
+  const { resumen: a } = anio;
+  const anioTexto = d.desde.slice(0, 4);
+  const marca = (/** @type {number | null} */ alDia, /** @type {number | null} */ meta) => (alDia !== null && meta ? alDia / meta : null);
+  const aLaFecha = (/** @type {number | null} */ alDia, /** @type {string} */ unidad) => (alDia !== null && a.transcurridos < a.dias && a.transcurridos > 0 ? `a la fecha: ${n(alDia)}${unidad}` : '');
+  /** @type {(Node | string)[]} */
+  const contenido = [
+    barraDeAvance({
+      etiqueta: 'Promedio de días por semana',
+      valor: n(a.promedioDiasPorSemana),
+      meta: anio.diasPorSemana ? `${n(anio.diasPorSemana)}` : '',
+      avance: avanceDe(a.promedioDiasPorSemana, anio.diasPorSemana),
+    }),
+    barraDeAvance({
+      etiqueta: 'Días entrenados',
+      nota: aLaFecha(anio.diasAlDia, ''),
+      valor: n(a.deporte.dias),
+      meta: anio.diasDelAnio ? `${n(anio.diasDelAnio)}` : '',
+      avance: avanceDe(a.deporte.dias, anio.diasDelAnio),
+      marca: marca(anio.diasAlDia, anio.diasDelAnio),
+    }),
+    barraDeAvance({
+      etiqueta: 'Km corriendo',
+      nota: aLaFecha(anio.kmAlDia, ' km'),
+      valor: n(a.deporte.km),
+      meta: metas.kmAnio ? `${n(metas.kmAnio)} km` : '',
+      unidad: 'km',
+      avance: avanceDe(a.deporte.km, metas.kmAnio),
+      marca: marca(anio.kmAlDia, metas.kmAnio),
+    }),
+    el('p', { class: 'ayuda' }, `${a.deporte.corridas} corridas · ${a.deporte.fuerza} de fuerza · ${n(a.deporte.minutos / 60)} h de entrenamiento`),
+  ];
+  if (a.deporte.dias > 0) {
+    contenido.push(
+      el('p', { class: 'subtitulo' }, 'Días entrenados de cada semana'),
+      columnasPorDia({
+        dias: a.porSemana,
+        meta: anio.diasPorSemana,
+        formato: (v) => `${v} ${v === 1 ? 'día' : 'días'}`,
+        descripcion: 'Días entrenados de cada semana del año',
+        hoy: '', // la semana de hoy no se resalta: las columnas son semanas
+        etiquetaDe: (lunes) => inicialDelMes(lunes, anioTexto),
+        nombreDe: (lunes) => `Semana del ${fechaLegible(lunes).slice(0, 5)}`,
+      }),
+    );
+  }
+  return tarjeta('Deporte', `en el año${a.transcurridos > 0 && a.transcurridos < a.dias ? ` · van ${a.transcurridos} días` : ''}`, contenido);
+}
+
+/**
+ * Hábitos (§18). En la semana (o el día), una fila por hábito con una tilde por día y "4 / 5"; en el
+ * mes, los días hechos contra la meta llevada al mes; en el año, el promedio por semana contra la meta.
+ *
+ * @param {DatosDelPanel} d
+ */
+function tarjetaHabitos(d) {
+  const { lista, dias, periodo } = d.habitos;
+  if (d.vista === 'día' || d.vista === 'semana') {
+    const INICIAL = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+    const filas = lista.map((h) => {
+      const tildes = dias.map((dia) => {
+        const hecho = h.dias.includes(dia);
+        const [anio, mes, numero] = dia.split('-').map(Number);
+        const inicial = INICIAL[new Date(Date.UTC(anio, mes - 1, numero)).getUTCDay()];
+        return el('span', { class: `dia-habito${hecho ? ' hecho' : ''}${dia === d.hoy ? ' hoy' : ''}`, title: `${diaConNombre(dia)}: ${hecho ? 'hecho' : 'no'}` }, inicial);
+      });
+      return el(
+        'div',
+        { class: 'fila-habito-panel', role: 'img', 'aria-label': `${h.nombre}: ${h.hechos} de ${h.meta} días` },
+        el('span', { class: 'avance-etiqueta' }, h.nombre),
+        el('span', { class: 'dias-habito', 'aria-hidden': 'true' }, ...tildes),
+        el('span', { class: `avance-cifra${h.hechos >= h.meta ? ' cumplido' : ''}`, 'aria-hidden': 'true' }, el('strong', {}, String(h.hechos)), ` / ${h.meta}`),
+      );
+    });
+    return tarjeta('Hábitos', periodo, filas);
+  }
+  if (d.vista === 'mes') {
+    return tarjeta(
+      'Hábitos',
+      periodo,
+      lista.map((h) => barraDeAvance({ etiqueta: h.nombre, valor: String(h.hechos), meta: `${h.metaPeriodo} días`, avance: avanceDe(h.hechos, h.metaPeriodo) })),
+    );
+  }
+  return tarjeta(
+    'Hábitos',
+    periodo,
+    lista.map((h) =>
+      barraDeAvance({ etiqueta: h.nombre, nota: `${h.hechos} días`, valor: n(h.promedioPorSemana), meta: `${h.meta} por semana`, avance: avanceDe(h.promedioPorSemana, h.meta) }),
+    ),
+  );
 }
 
 /** Plata: ingresos y egresos, egresos por categoría, por día (semana o mes) y el tope del mes. */
@@ -871,7 +1070,7 @@ function tarjetaPlata(/** @type {DatosDelPanel} */ d) {
       barrasHorizontales(plata.porCategoria.map((c) => ({ etiqueta: c.categoria, valor: c.monto, texto: formatearMonto(c.monto, 'ARS') }))),
     );
   }
-  if (d.vista !== 'día' && plata.egresos > 0) {
+  if (d.vista !== 'día' && d.vista !== 'año' && plata.egresos > 0) {
     contenido.push(
       el('p', { class: 'subtitulo' }, 'Egresos de cada día'),
       columnasPorDia({ dias: plata.porDia, meta: null, formato: (v) => formatearMonto(v, 'ARS'), descripcion: 'Egresos de cada día', hoy: d.hoy }),
@@ -960,6 +1159,7 @@ function itemSegunClase(/** @type {import('./tipos.js').Registro} */ registro, /
   if (registro.clase === 'ejercicio') return itemDeSesion(registro, resumir.sesion, acciones);
   if (registro.clase === 'tiempo') return itemDeTiempo(registro, acciones);
   if (registro.clase === 'comida') return itemDeComida(registro, resumir.comida, acciones);
+  if (registro.clase === 'habito') return itemDeLista({ registro, titulo: registro.datos.habito, meta: 'Hábito', derecha: '✓ hecho', claseDerecha: '', acciones, editable: false });
   return itemDePlata(registro, acciones);
 }
 
@@ -1053,8 +1253,9 @@ function itemDeSesion(registro, resumirSesion, acciones) {
  * @param {string} p.derecha
  * @param {string} p.claseDerecha  "ingreso", "egreso" o "" (cambia el color)
  * @param {Acciones} p.acciones
+ * @param {boolean} [p.editable] false en los hábitos: no hay nada que editar, sólo borrar
  */
-function itemDeLista({ registro, titulo, meta, derecha, claseDerecha, acciones }) {
+function itemDeLista({ registro, titulo, meta, derecha, claseDerecha, acciones, editable = true }) {
   const resumen = el(
     'button',
     { type: 'button', 'aria-expanded': 'false' },
@@ -1065,7 +1266,7 @@ function itemDeLista({ registro, titulo, meta, derecha, claseDerecha, acciones }
   const borrar = el('button', { type: 'button', class: 'boton-secundario' }, 'Borrar');
   editar.addEventListener('click', () => acciones.alEditar(registro.id));
   borrar.addEventListener('click', () => acciones.alBorrar(registro.id));
-  const botones = el('div', { class: 'acciones' }, editar, borrar);
+  const botones = el('div', { class: 'acciones' }, ...(editable ? [editar] : []), borrar);
   botones.hidden = true;
   resumen.addEventListener('click', () => {
     botones.hidden = !botones.hidden;
@@ -1184,7 +1385,7 @@ export function dibujarListasEditables(listas, { alAgregar, alQuitar }) {
   );
 }
 
-const POR = { día: 'por día', semana: 'por semana', mes: 'por mes' };
+const POR = { día: 'por día', semana: 'por semana', mes: 'por mes', año: 'por año' }; // año: no encabeza ningún grupo
 const GRUPOS = { comidas: 'Comidas', deporte: 'Deporte', tiempo: 'Tiempo', plata: 'Plata' };
 
 /**
@@ -1205,6 +1406,7 @@ export function dibujarObjetivos(objetivos) {
     );
     const valor = objetivos[o.clave];
     entrada.value = valor === null ? '' : o.tipo === 'monto' ? NUMERO_AR.format(valor) : String(valor).replace('.', ',');
+    // Los km del año van en Deporte (por semana): su nombre ya dice el período.
     grupos.get(o.grupo)?.append(
       el('div', { class: 'objetivo' }, el('label', { for: id }, o.etiqueta), entrada, el('span', { class: 'unidad' }, o.unidad), el('p', { class: 'error', 'data-error': o.clave })),
     );

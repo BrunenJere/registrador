@@ -19,8 +19,11 @@ revisó conmigo antes de pasar a la siguiente.
   se envía nada a ningún lado.
 - Las categorías de ingresos y egresos y los medios de pago se agregan y se quitan desde los
   ajustes. Quitar una no cambia lo ya anotado.
-- Muestra gráficos del día, la semana o el mes (comidas, deporte, plata y tiempo) contra
-  objetivos propios, que se cargan en los ajustes y quedan sólo en el celular.
+- Muestra gráficos del día, la semana, el mes o el año (comidas, deporte, plata y tiempo) contra
+  objetivos propios, que se cargan en los ajustes y quedan sólo en el celular. En el año: días
+  entrenados por semana en promedio y km acumulados, con por dónde habría que ir a la fecha.
+- Tiene un seguidor de hábitos: cada uno arma su lista con una meta de días por semana y los
+  marca como hechos con un toque.
 - Copia el detalle de una semana o de un día como texto (la plata, en filas CSV), y permite
   descargar e importar un respaldo en JSON.
 - No usa IA: todo funciona con reglas propias, para que ande sin internet.
@@ -34,7 +37,8 @@ revisó conmigo antes de pasar a la siguiente.
 | Tiempo | Minutos y en qué fueron, con las horas por tema | Hecha |
 | Comidas | Con calorías y macros desde una hoja de cálculo (CSV) | Hecha |
 | Guardados | Sesiones y comidas que completan el formulario | Hecha |
-| Registros | Gráficos del día, la semana o el mes contra objetivos propios | Hecha |
+| Registros | Gráficos del día, la semana, el mes o el año contra objetivos propios | Hecha |
+| Hábitos | Una lista propia, con meta de días por semana, hecho o no hecho | Hecha |
 | Respaldo | Descargar e importar todo en un archivo | Hecha |
 | Texto libre y voz | Escribir o dictar una frase y que la app la entienda | Postergado |
 

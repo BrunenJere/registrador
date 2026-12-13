@@ -1,7 +1,8 @@
 // @ts-check
 
 import { totalesDeComidas } from './comidas.js';
-import { sumarDias } from './fechas.js';
+import { diasEntrenados } from './deporte.js';
+import { periodoDe, semanasEntre, sumarDias } from './fechas.js';
 import { registrosDelPeriodo, totales } from './resumen.js';
 import { tiempoPorTema } from './tiempo.js';
 
@@ -97,13 +98,13 @@ export function resumenDePlata(registros, dias) {
 }
 
 /**
- * El deporte de un período: corridas, fuerza, km (sólo de las corridas, como S03) y minutos de
- * todas las actividades.
+ * El deporte de un período: corridas, fuerza, km (sólo de las corridas, como S03), minutos de
+ * todas las actividades y días entrenados (§18).
  *
  * @param {import('./tipos.js').Registro[]} registros ya filtrados al período
  */
 export function resumenDeDeporte(registros) {
-  const r = { corridas: 0, fuerza: 0, km: 0, minutos: 0, sesiones: 0 };
+  const r = { corridas: 0, fuerza: 0, km: 0, minutos: 0, sesiones: 0, dias: diasEntrenados(registros) };
   for (const { clase, datos } of registros) {
     if (clase !== 'ejercicio') continue;
     r.sesiones++;
@@ -135,5 +136,42 @@ export function resumenDelPeriodo(registros, desde, hasta) {
     plata: resumenDePlata(delPeriodo, dias),
     deporte: resumenDeDeporte(delPeriodo),
     tiempo: { minutos: porTema.reduce((s, t) => s + t.minutos, 0), porTema },
+  };
+}
+
+/**
+ * El año de una fecha, para la vista Año (§18): el deporte del año, cuántos días van, el promedio
+ * de días entrenados por semana y los días entrenados de cada semana.
+ *
+ * "Cuántos días van" (transcurridos) es lo que permite comparar con el objetivo a la fecha: del
+ * 01/01 a hoy si el año está en curso, el año entero si ya pasó, 0 si todavía no empezó. Con eso,
+ * la pantalla calcula "por dónde habría que ir" con metaDelPeriodo (600 km × 90 ÷ 365 ≈ 147,9).
+ *
+ * El promedio por semana es días entrenados × 7 ÷ días transcurridos: así una semana a medias (la
+ * del 01/01, o la de hoy) no lo baja como si fuera una semana entera sin entrenar.
+ *
+ * @param {import('./tipos.js').Registro[]} registros todos
+ * @param {string} fecha cualquier día del año que se quiere ver, "aaaa-mm-dd"
+ * @param {string} hoy "aaaa-mm-dd"
+ */
+export function resumenDelAnio(registros, fecha, hoy) {
+  const { desde, hasta, dias } = periodoDe('año', fecha);
+  const transcurridos = hoy < desde ? 0 : hoy > hasta ? dias : diasEntre(desde, hoy).length;
+  const delAnio = registrosDelPeriodo(registros, desde, hasta); // sin anulados
+  const deporte = resumenDeDeporte(delAnio);
+  return {
+    desde,
+    hasta,
+    dias,
+    transcurridos,
+    deporte,
+    promedioDiasPorSemana: transcurridos > 0 ? redondear((deporte.dias * 7) / transcurridos) : 0,
+    // Cada semana recortada al año: la del 28/12/2026 cuenta sólo del 01/01 al 03/01/2027.
+    porSemana: semanasEntre(desde, hasta).map((lunes) => {
+      const inicio = lunes < desde ? desde : lunes;
+      const domingo = sumarDias(lunes, 6);
+      const fin = domingo > hasta ? hasta : domingo;
+      return { fecha: lunes, valor: diasEntrenados(delAnio.filter((r) => r.fecha >= inicio && r.fecha <= fin)) };
+    }),
   };
 }

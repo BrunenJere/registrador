@@ -8,14 +8,15 @@ import { formatearRitmo, nombresDeEjercicios, resumenDeSesion, segundosPorKm, ul
 import { textoDeDetalle } from './exportar.js';
 import { hoyLocal, lunesDe, momentoLocal, periodoDe, sumarDias } from './fechas.js';
 import { buscarGuardado, guardadosDe } from './guardados.js';
+import { agregarHabito, buscarHecho, cambiarMeta, quitarHabito, resumenDeHabitos } from './habitos.js';
 import { leerEntero, leerMonto } from './numeros.js';
 import { OBJETIVOS, completarObjetivos, leerObjetivos, metaDelPeriodo } from './objetivos.js';
-import { repartoDeMacros, resumenDelPeriodo } from './panel.js';
+import { diasEntre, repartoDeMacros, resumenDelAnio, resumenDelPeriodo } from './panel.js';
 import { descargarRespaldo, importarRespaldo } from './respaldo.js';
 import { ultimoMedio } from './resumen.js';
 import { leerTextoDeArchivo, repararAcentosEnDatos } from './textos.js';
 import { resumenDeTiempo, temasDeTiempo } from './tiempo.js';
-import { validarComida, validarEjercicio, validarFinanza, validarTiempo } from './validar.js';
+import { validarComida, validarEjercicio, validarFinanza, validarHabito, validarTiempo } from './validar.js';
 import {
   agregarEjercicio,
   agregarItemComida,
@@ -30,7 +31,9 @@ import {
   dibujarFormularioComida,
   dibujarFormularioDeporte,
   dibujarFormularioTiempo,
+  dibujarFranjaHabitos,
   dibujarGuardados,
+  dibujarHabitosEditables,
   dibujarListasEditables,
   dibujarObjetivos,
   dibujarPanel,
@@ -70,7 +73,7 @@ const estado = {
   editandoId: null,
   /** @type {string} la última actividad anotada, para dejarla elegida en el formulario */
   ultimaActividad: 'correr',
-  /** @type {'día' | 'semana' | 'mes'} qué se ve en Registros */
+  /** @type {'día' | 'semana' | 'mes' | 'año'} qué se ve en Registros */
   vista: 'día',
   /** @type {'semana' | 'día'} qué se copia en Configuración */
   periodo: 'semana',
@@ -100,6 +103,16 @@ function leerGuardados() {
 function leerAlimentos() {
   try {
     return almacen.leerAlimentos();
+  } catch (error) {
+    avisarError(error);
+    return [];
+  }
+}
+
+/** La lista de hábitos; si está dañada, avisa y devuelve una lista vacía. */
+function habitos() {
+  try {
+    return almacen.leerHabitos();
   } catch (error) {
     avisarError(error);
     return [];
@@ -156,6 +169,38 @@ function alCambiarClase(/** @type {ClaseDeAnotar} */ clase) {
     ponerFecha(hoyLocal());
   }
   elegirClase(clase);
+}
+
+// ---------- Hábitos (§18) ----------
+
+/** La franja de hábitos arriba de Anotar, con lo hecho en la fecha de arriba. */
+function redibujarFranja() {
+  const fecha = leerFecha() || hoyLocal();
+  const registros = leerRegistros();
+  dibujarFranjaHabitos(
+    habitos().map((h) => ({ nombre: h.nombre, hecho: Boolean(buscarHecho(registros, h.nombre, fecha)) })),
+    alTocarHabito,
+  );
+}
+
+/** Un toque en un hábito: si ese día estaba hecho, lo desmarca (borra el registro); si no, lo marca. */
+function alTocarHabito(/** @type {string} */ nombre) {
+  const fecha = leerFecha();
+  const registros = leerRegistros();
+  const hecho = buscarHecho(registros, nombre, fecha);
+  try {
+    if (hecho) {
+      almacen.borrar(hecho.id);
+    } else {
+      const registro = { fecha, datos: { habito: nombre } };
+      const errores = validarHabito(registro, hoyLocal(), habitos(), registros);
+      if (errores.length > 0) return avisarError(new Error(errores[0].mensaje));
+      almacen.agregar({ clase: 'habito', ...registro });
+    }
+  } catch (error) {
+    avisarError(error);
+  }
+  refrescar();
 }
 
 // ---------- Plata ----------
@@ -514,7 +559,8 @@ function guardar(clase, registro) {
 /** Editar: carga el registro en su formulario, con su fecha arriba, y va a Anotar. */
 function alEditar(/** @type {string} */ id) {
   const registro = leerRegistros().find((r) => r.id === id);
-  if (!registro) return;
+  // Un hábito no se edita: se marca o se desmarca (la lista no muestra Editar).
+  if (!registro || registro.clase === 'habito') return;
   const { datos } = registro;
 
   if (registro.clase === 'ejercicio') {
@@ -543,6 +589,7 @@ function alEditar(/** @type {string} */ id) {
   // Se marca después de dibujar, porque dibujar un formulario nuevo deja editandoId en null.
   estado.editandoId = id;
   mostrarPestana('anotar');
+  redibujarFranja(); // la fecha de arriba cambió
 }
 
 /** Cancelar una edición: vuelve a Registros con los formularios vacíos y la fecha de hoy. */
@@ -550,6 +597,7 @@ function alCancelar() {
   formulariosNuevos();
   ponerFecha(hoyLocal());
   mostrarPestana('registros');
+  redibujarFranja();
 }
 
 /** Cómo se nombra un registro en la pregunta de Borrar. */
@@ -557,6 +605,7 @@ function nombreDe(/** @type {import('./tipos.js').Registro} */ registro) {
   if (registro.clase === 'ejercicio') return resumenDeSesion(registro.datos, { corto: true });
   if (registro.clase === 'tiempo') return resumenDeTiempo(registro.datos);
   if (registro.clase === 'comida') return resumenDeComida(registro.datos);
+  if (registro.clase === 'habito') return `${registro.datos.habito} (hecho)`;
   return registro.datos.detalle || registro.datos.categoria;
 }
 
@@ -602,6 +651,7 @@ function alDescargar() {
       alimentos: almacen.leerAlimentos(),
       objetivos: almacen.leerObjetivos(),
       listas: almacen.leerListas(),
+      habitos: almacen.leerHabitos(),
     });
     almacen.guardarUltimoRespaldo();
   } catch (error) {
@@ -619,7 +669,7 @@ async function alImportar(/** @type {Event} */ evento) {
   if (!archivo) return;
   try {
     const r = await importarRespaldo(archivo, almacen);
-    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : '', r.objetivos ? 'los objetivos' : '', r.listas ? 'las categorías y los medios' : ''].filter(Boolean);
+    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : '', r.objetivos ? 'los objetivos' : '', r.listas ? 'las categorías y los medios' : '', r.habitos ? 'los hábitos' : ''].filter(Boolean);
     mostrarAviso(
       `Importado: ${r.agregados} nuevos, ${r.actualizados} actualizados, ${r.sin_cambios} sin cambios` +
         (extras.length > 0 ? `, y ${extras.join(' y ')}.` : '.'),
@@ -699,9 +749,12 @@ function refrescar() {
   const periodo = periodoDe(estado.vista, fecha);
   const resumen = resumenDelPeriodo(registros, periodo.desde, periodo.hasta);
 
-  // El deporte y el tiempo tienen objetivos por semana: en la vista de día se ve la semana de ese día.
+  // El deporte, el tiempo y los hábitos tienen objetivos por semana: en la vista de día se ve la
+  // semana de ese día.
   const periodoSemanal = estado.vista === 'día' ? periodoDe('semana', fecha) : periodo;
   const semanal = estado.vista === 'día' ? resumenDelPeriodo(registros, periodoSemanal.desde, periodoSemanal.hasta) : resumen;
+  // En el año se compara con lo que va: del 01/01 a hoy (§18).
+  const anio = estado.vista === 'año' ? resumenDelAnio(registros, fecha, hoy) : null;
   // El tope de egresos es por mes: siempre se mira el mes de la fecha elegida.
   const mes = periodoDe('mes', fecha);
   const egresosDelMes = estado.vista === 'mes' ? resumen.plata.egresos : resumenDelPeriodo(registros, mes.desde, mes.hasta).plata.egresos;
@@ -717,6 +770,24 @@ function refrescar() {
     metas[clave] = meta !== null && tipo === 'entero' ? Math.max(Math.round(meta), 1) : meta;
   }
 
+  // Los hábitos: en el año, el promedio va sobre los días transcurridos; en el resto, sobre el período.
+  const diasQueVan = anio ? anio.transcurridos : periodoSemanal.dias;
+  const nombreSemanal = `semana del ${periodoSemanal.desde.slice(8, 10)}/${periodoSemanal.desde.slice(5, 7)}`;
+  const listaDeHabitos = resumenDeHabitos(registros, habitos(), periodoSemanal.desde, periodoSemanal.hasta, diasQueVan).map((h) => ({
+    ...h,
+    metaPeriodo: Math.round(/** @type {number} */ (metaDelPeriodo(h.meta, 'semana', periodoSemanal.dias))),
+  }));
+
+  // Lo que hace falta para la tarjeta del año: el objetivo de días llevado al año y por dónde habría que ir hoy.
+  const redondo = (/** @type {number | null} */ x) => (x === null ? null : Math.round(x));
+  const datosDelAnio = anio && {
+    resumen: anio,
+    diasPorSemana: o.diasEntrenados,
+    diasDelAnio: redondo(metaDelPeriodo(o.diasEntrenados, 'semana', anio.dias)),
+    diasAlDia: redondo(metaDelPeriodo(o.diasEntrenados, 'semana', anio.transcurridos)),
+    kmAlDia: metaDelPeriodo(o.kmAnio, 'año', anio.transcurridos, anio.dias),
+  };
+
   const comidas = estado.vista === 'día' ? resumen.comidas.total : resumen.comidas.promedio;
   dibujarPanel({
     vista: estado.vista,
@@ -729,14 +800,21 @@ function refrescar() {
     mes: { egresos: egresosDelMes, desde: mes.desde },
     deporte: semanal.deporte,
     tiempo: semanal.tiempo,
-    periodoDeporte: estado.vista === 'mes' ? 'en el mes' : `semana del ${periodoSemanal.desde.slice(8, 10)}/${periodoSemanal.desde.slice(5, 7)}`,
+    periodoDeporte: estado.vista === 'mes' ? 'en el mes' : estado.vista === 'año' ? 'en el año' : nombreSemanal,
     metas,
+    habitos: {
+      lista: listaDeHabitos,
+      dias: diasEntre(periodoSemanal.desde, periodoSemanal.hasta),
+      periodo: estado.vista === 'mes' ? 'en el mes' : estado.vista === 'año' ? 'promedio por semana en el año' : nombreSemanal,
+    },
+    anio: datosDelAnio,
   });
   dibujarDetalle(estado.vista, resumen.registros, resumir, acciones);
+  redibujarFranja();
 }
 
-/** Día | Semana | Mes en Registros. */
-function alCambiarVista(/** @type {'día' | 'semana' | 'mes'} */ vista) {
+/** Día | Semana | Mes | Año en Registros. */
+function alCambiarVista(/** @type {'día' | 'semana' | 'mes' | 'año'} */ vista) {
   estado.vista = vista;
   refrescar();
 }
@@ -795,9 +873,46 @@ const alAgregarALista = (/** @type {keyof import('./categorias.js').Listas} */ c
 const alQuitarDeLista = (/** @type {keyof import('./categorias.js').Listas} */ clave, /** @type {string} */ nombre) =>
   cambiarLista(clave, (lista) => quitarDeLista(lista, nombre));
 
+/** Los hábitos en los ajustes, con sus botones de agregar, cambiar la meta y quitar. */
+function redibujarHabitos() {
+  dibujarHabitosEditables(habitos(), { alAgregar: alAgregarHabito, alCambiarMeta, alQuitar: alQuitarHabito });
+}
+
+/**
+ * Cambia la lista de hábitos y la guarda; la franja y los gráficos se redibujan.
+ *
+ * @param {(habitos: import('./habitos.js').Habito[]) => {habitos: import('./habitos.js').Habito[], error: string}} cambio
+ * @returns {string} el error, o '' si se guardó
+ */
+function cambiarHabitos(cambio) {
+  const { habitos: nuevos, error } = cambio(habitos());
+  if (error) return error;
+  try {
+    almacen.guardarHabitos(nuevos);
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+  redibujarHabitos();
+  refrescar();
+  return '';
+}
+
+/** Agregar un hábito. */
+const alAgregarHabito = (/** @type {string} */ nombre, /** @type {string} */ meta) => cambiarHabitos((lista) => agregarHabito(lista, nombre, meta));
+
+/** Cambiar la meta de un hábito. */
+const alCambiarMeta = (/** @type {string} */ nombre, /** @type {string} */ meta) => cambiarHabitos((lista) => cambiarMeta(lista, nombre, meta));
+
+/** Quitar un hábito: los días ya marcados quedan guardados (y en el respaldo), sólo dejan de verse. */
+function alQuitarHabito(/** @type {string} */ nombre) {
+  if (!confirm(`¿Quitar «${nombre}»? Los días ya marcados quedan guardados.`)) return;
+  cambiarHabitos((lista) => ({ habitos: quitarHabito(lista, nombre), error: '' }));
+}
+
 /** Al abrir los ajustes: los objetivos y las listas como están guardados, y lo demás al día. */
 function alAbrirAjustes() {
   redibujarListas();
+  redibujarHabitos();
   dibujarObjetivos(objetivos());
   mostrarErroresObjetivos([]);
   refrescarAjustes();
@@ -912,6 +1027,7 @@ function iniciar() {
   conectar('boton-repetir', 'click', alRepetir);
   conectar('boton-agregar-item', 'click', agregarItemComida);
   conectar('dia', 'change', refrescar);
+  conectar('fecha-registro', 'change', redibujarFranja);
   conectar('fecha-detalle', 'change', refrescarAjustes);
   conectar('formulario-objetivos', 'submit', alGuardarObjetivos);
   conectar('boton-acentos', 'click', alArreglarAcentos);

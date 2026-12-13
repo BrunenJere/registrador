@@ -3,6 +3,7 @@
 import { LISTAS_POR_DEFECTO } from './categorias.js';
 import { TIPOS, MONEDAS, ACTIVIDADES, MOMENTOS } from './listas.js';
 import { hoyLocal, esFechaValida } from './fechas.js';
+import { buscarHecho, mismoHabito } from './habitos.js';
 
 // Un ID de proyecto de la bóveda: una letra mayúscula y dos dígitos (P05, C01, S03).
 const FORMATO_PROYECTO = /^[A-Z]\d{2}$/;
@@ -202,6 +203,31 @@ function revisarFecha(fecha, hoy, errores) {
   } else if (fecha > hoy) {
     errores.push({ campo: 'fecha', mensaje: 'La fecha no puede ser futura.' });
   }
+}
+
+/**
+ * Revisa que un hábito se pueda marcar como hecho (§18): la fecha, que el hábito esté en la lista
+ * y que ese día no esté ya marcado (un registro por hábito y por día).
+ *
+ * @param {Pick<import('./tipos.js').Registro, 'fecha' | 'datos'>} registro
+ * @param {string} hoy
+ * @param {import('./habitos.js').Habito[]} habitos la lista actual
+ * @param {import('./tipos.js').Registro[]} registros los guardados, para no marcar dos veces
+ * @returns {import('./tipos.js').ErrorDeValidacion[]} vacía si se puede guardar
+ */
+export function validarHabito(registro, hoy, habitos, registros) {
+  /** @type {import('./tipos.js').ErrorDeValidacion[]} */
+  const errores = [];
+  const { fecha, datos } = registro;
+  revisarFecha(fecha, hoy, errores);
+
+  const habito = typeof datos.habito === 'string' ? datos.habito : '';
+  if (!habitos.some((h) => mismoHabito(h.nombre, habito))) {
+    errores.push({ campo: 'habito', mensaje: 'Ese hábito no está en la lista.' });
+  } else if (buscarHecho(registros, habito, fecha)) {
+    errores.push({ campo: 'habito', mensaje: `«${habito}» ya está marcado ese día.` });
+  }
+  return errores;
 }
 
 /**

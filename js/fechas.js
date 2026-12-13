@@ -119,9 +119,10 @@ export function lunesDe(fecha) {
 }
 
 /**
- * El período que se ve en Registros: el día, la semana (de lunes a domingo) o el mes de una fecha.
+ * El período que se ve en Registros: el día, la semana (de lunes a domingo), el mes o el año de
+ * una fecha.
  *
- * @param {'día' | 'semana' | 'mes'} vista
+ * @param {'día' | 'semana' | 'mes' | 'año'} vista
  * @param {string} fecha "aaaa-mm-dd"
  * @returns {{desde: string, hasta: string, dias: number}} desde y hasta incluidos
  */
@@ -131,9 +132,30 @@ export function periodoDe(vista, fecha) {
     const lunes = lunesDe(fecha);
     return { desde: lunes, hasta: sumarDias(lunes, 6), dias: 7 };
   }
+  if (vista === 'año') {
+    const anio = Number(fecha.slice(0, 4));
+    // Bisiesto: divisible por 4, salvo los centenarios que no son divisibles por 400 (2100 no lo es).
+    const bisiesto = (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0;
+    return { desde: `${anio}-01-01`, hasta: `${anio}-12-31`, dias: bisiesto ? 366 : 365 };
+  }
   const [anio, mes] = fecha.split('-').map(Number);
   // El día 0 del mes siguiente es el último de este mes.
   const dias = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
   const primero = `${fecha.slice(0, 7)}-01`;
   return { desde: primero, hasta: sumarDias(primero, dias - 1), dias };
+}
+
+/**
+ * Los lunes de las semanas que tocan un período, en orden. La primera y la última pueden empezar
+ * o terminar fuera del período: 2027 arranca un viernes, así que su primera semana es la del lunes
+ * 28/12/2026.
+ *
+ * @param {string} desde "aaaa-mm-dd"
+ * @param {string} hasta "aaaa-mm-dd"
+ * @returns {string[]}
+ */
+export function semanasEntre(desde, hasta) {
+  const lunes = [];
+  for (let dia = lunesDe(desde); dia <= hasta; dia = sumarDias(dia, 7)) lunes.push(dia);
+  return lunes;
 }

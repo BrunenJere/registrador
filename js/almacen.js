@@ -1,6 +1,7 @@
 // @ts-check
 
 import { momentoLocal } from './fechas.js';
+import { completarHabitos } from './habitos.js';
 import { normalizar } from './textos.js';
 
 // Lo único que toca localStorage.
@@ -23,6 +24,8 @@ export const CLAVE_OBJETIVOS = 'registrador:v1:objetivos';
 
 // Las categorías de plata y los medios de pago, si se cambiaron en los ajustes.
 export const CLAVE_LISTAS = 'registrador:v1:listas';
+// La lista de hábitos (§18): nombre y meta de días por semana. Los días hechos son registros.
+export const CLAVE_HABITOS = 'registrador:v1:habitos';
 
 // Todas las operaciones siguen el mismo patrón: leer la lista entera, cambiarla y guardarla
 // entera. Con unos cientos de registros por mes es instantáneo, y es el patrón más simple de
@@ -315,6 +318,17 @@ export function crearAlmacen(storage = globalThis.localStorage) {
   /** @param {import('./categorias.js').Listas} listas */
   const guardarListas = (listas) => guardarObjeto(CLAVE_LISTAS, listas);
 
+  // ---------- Hábitos ----------
+
+  /**
+   * La lista de hábitos ([] si nunca se armó). Lo que está guardado mal se deja afuera.
+   *
+   * @returns {import('./habitos.js').Habito[]}
+   */
+  const leerHabitos = () => completarHabitos(leerLista(CLAVE_HABITOS));
+  /** @param {import('./habitos.js').Habito[]} habitos */
+  const guardarHabitos = (habitos) => guardarLista(CLAVE_HABITOS, habitos);
+
   return {
     leerTodos,
     guardarTodos,
@@ -333,6 +347,8 @@ export function crearAlmacen(storage = globalThis.localStorage) {
     guardarObjetivos,
     leerListas,
     guardarListas,
+    leerHabitos,
+    guardarHabitos,
   };
 }
 
