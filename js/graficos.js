@@ -233,6 +233,66 @@ export function columnasPorDia({ dias, meta, formato, descripcion, hoy, etiqueta
 }
 
 /**
+ * La línea del peso (§19): un punto por cada peso anotado, unidos, y la línea esperada punteada.
+ * El eje de los kg se ajusta a los datos (no arranca en 0: lo que importa es cómo se mueve).
+ *
+ * @param {object} p
+ * @param {{fecha: string, kg: number}[]} p.puntos los pesos del período, en orden
+ * @param {{fecha: string, kg: number}[]} p.esperada los puntos de la línea esperada (puede ir vacía)
+ * @param {string} p.desde "aaaa-mm-dd"
+ * @param {string} p.hasta "aaaa-mm-dd"
+ * @param {(kg: number) => string} p.formato
+ * @param {(fecha: string) => string} p.etiquetaDe el texto debajo del eje para cada día ('' si no lleva)
+ * @param {string} p.descripcion para lectores de pantalla
+ * @returns {SVGElement}
+ */
+export function lineaDePeso({ puntos, esperada, desde, hasta, formato, etiquetaDe, descripcion }) {
+  const ancho = 320;
+  const alto = 130;
+  const izquierda = 36; // lugar para los kg
+  const abajo = 18;
+  const arriba = 8;
+  const dia = (/** @type {string} */ f) => {
+    const [anio, mes, d] = f.split('-').map(Number);
+    return Date.UTC(anio, mes - 1, d) / 86400000;
+  };
+  const inicio = dia(desde);
+  const dias = Math.max(dia(hasta) - inicio, 1);
+  const todos = [...puntos, ...esperada].map((p) => p.kg);
+  // El eje va en kilos enteros, con al menos 2 kg de alto (si no, cualquier cambio parece enorme).
+  let menor = Math.floor(Math.min(...todos));
+  let mayor = Math.ceil(Math.max(...todos));
+  while (mayor - menor < 2) {
+    menor -= 1;
+    mayor += 1;
+  }
+  const x = (/** @type {string} */ f) => izquierda + ((dia(f) - inicio) / dias) * (ancho - izquierda - 4);
+  const y = (/** @type {number} */ kg) => arriba + ((mayor - kg) / (mayor - menor)) * (alto - abajo - arriba);
+  const recorrido = (/** @type {{fecha: string, kg: number}[]} */ lista) => lista.map((p) => `${x(p.fecha).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ');
+
+  const grafico = s('svg', { viewBox: `0 0 ${ancho} ${alto}`, class: 'linea-peso', role: 'img', 'aria-label': descripcion });
+  grafico.append(
+    s('line', { x1: izquierda, x2: ancho, y1: alto - abajo, y2: alto - abajo, class: 'columnas-base' }),
+    s('text', { x: izquierda - 4, y: arriba + 4, class: 'columnas-maximo', 'text-anchor': 'end' }, formato(mayor)),
+    s('text', { x: izquierda - 4, y: alto - abajo, class: 'columnas-maximo', 'text-anchor': 'end' }, formato(menor)),
+  );
+  for (let d = inicio; d <= inicio + dias; d++) {
+    const fecha = new Date(d * 86400000).toISOString().slice(0, 10);
+    const etiqueta = etiquetaDe(fecha);
+    if (etiqueta) grafico.append(s('text', { x: x(fecha), y: alto - 4, class: 'columnas-dia', 'text-anchor': 'middle' }, etiqueta));
+  }
+  if (esperada.length > 1) {
+    grafico.append(s('polyline', { points: recorrido(esperada), class: 'peso-esperado' }, titulo('Lo esperado al ritmo elegido')));
+  }
+  if (puntos.length > 1) grafico.append(s('polyline', { points: recorrido(puntos), class: 'peso-linea' }));
+  for (const p of puntos) {
+    const [, mes, d] = p.fecha.split('-');
+    grafico.append(s('circle', { cx: x(p.fecha), cy: y(p.kg), r: 3.5, class: 'peso-punto' }, titulo(`${d}/${mes}: ${formato(p.kg)}`)));
+  }
+  return grafico;
+}
+
+/**
  * Dos cifras grandes lado a lado (ingresos y egresos).
  *
  * @param {{etiqueta: string, valor: string, clase?: string}[]} cifras

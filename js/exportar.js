@@ -5,6 +5,7 @@ import { lunesDe, sumarDias } from './fechas.js';
 import { registrosDelPeriodo } from './resumen.js';
 import { horas, resumenDeTiempo, tiempoPorTema } from './tiempo.js';
 import { resumenDeComida } from './comidas.js';
+import { resumenDeTareas } from './tareas.js';
 
 // Arma el texto de "Copiar detalle": todo lo anotado en una semana o en un día, para pasárselo a
 // Claude. Son funciones puras: reciben registros y devuelven texto; no tocan la pantalla ni el
@@ -50,13 +51,15 @@ function campoCSV(valor) {
  * - deporte: "2026-11-02 · correr · 3,2 km · 32 min · 10:00 min/km";
  * - tiempo: "2026-11-14 · 90 min · GCI";
  * - comida: "2026-11-14 · almuerzo · milanesa x1 · 850 kcal";
- * - hábito: "2026-12-14 · Lectura: hecho".
+ * - hábito: "2026-12-14 · Lectura: hecho";
+ * - peso: "2027-01-04 · 72,5 kg".
  *
  * @param {import('./tipos.js').Registro} registro
  * @returns {string}
  */
 export function lineaDeRegistro(registro) {
   if (registro.clase === 'habito') return `${registro.fecha} · ${registro.datos.habito}: hecho`;
+  if (registro.clase === 'peso') return `${registro.fecha} · ${String(registro.datos.kg).replace('.', ',')} kg`;
   if (registro.clase === 'ejercicio') return `${registro.fecha} · ${resumenDeSesion(registro.datos)}`;
   if (registro.clase === 'tiempo') return `${registro.fecha} · ${resumenDeTiempo(registro.datos)}`;
   if (registro.clase === 'comida') return `${registro.fecha} · ${resumenDeComida(registro.datos)}`;
@@ -72,16 +75,20 @@ export function lineaDeRegistro(registro) {
  * @param {string} desde "aaaa-mm-dd"
  * @param {string} hasta "aaaa-mm-dd" (igual a desde para un día)
  * @param {string} momento cuándo se copia, como lo da momentoLocal()
+ * @param {import('./tareas.js').Tarea[]} [tareas] todas las tareas (§19); con Tareas apagado, []
  * @returns {string}
  */
-export function textoDeDetalle(registros, desde, hasta, momento) {
+export function textoDeDetalle(registros, desde, hasta, momento, tareas = []) {
   const delPeriodo = registrosDelPeriodo(registros, desde, hasta);
   const plata = delPeriodo.filter((r) => r.clase === 'finanza');
   const deporte = delPeriodo.filter((r) => r.clase === 'ejercicio');
   const esSemana = desde === lunesDe(desde) && hasta === sumarDias(desde, 6);
 
+  // Desde §19 se copia lo que se mira en Registros: también un mes o un año.
   const periodo =
-    desde === hasta ? `día ${fechaLegible(desde)}` : `semana del ${fechaLegible(desde)} al ${fechaLegible(hasta)}`;
+    desde === hasta
+      ? `día ${fechaLegible(desde)}`
+      : `${esSemana ? 'semana del' : 'del'} ${fechaLegible(desde)} al ${fechaLegible(hasta)}`;
   const lineas = [`REGISTRADOR · ${periodo} · copiado el ${fechaHoraLegible(momento)}`];
 
   if (plata.length > 0) {
@@ -104,11 +111,30 @@ export function textoDeDetalle(registros, desde, hasta, momento) {
   if (comidas.length > 0) {
     lineas.push('', '## Comidas', ...comidas.map(lineaDeRegistro));
   }
-  if (delPeriodo.length === 0) {
+  const pesos = delPeriodo.filter((r) => r.clase === 'peso');
+  if (pesos.length > 0) {
+    lineas.push('', '## Peso', ...pesos.map(lineaDeRegistro));
+  }
+  const deTareas = resumenDeTareas(tareas, desde, hasta);
+  if (deTareas.total > 0) {
+    lineas.push('', `## Tareas (${deTareas.hechas} de ${deTareas.total} hechas)`, ...deTareas.tareas.map(lineaDeTarea));
+  }
+  if (delPeriodo.length === 0 && deTareas.total === 0) {
     lineas.push('', 'No hay registros en este período.');
   }
 
   return lineas.join('\n');
+}
+
+/**
+ * Una tarea como casilla de la bóveda: "- [x] Llamar al contador · 14/12/2026" o
+ * "- [ ] Ordenar el placard · semana del 14/12/2026".
+ *
+ * @param {import('./tareas.js').Tarea} tarea
+ */
+function lineaDeTarea(tarea) {
+  const cuando = tarea.cuando === 'semana' ? `semana del ${fechaLegible(/** @type {string} */ (tarea.fecha))}` : fechaLegible(/** @type {string} */ (tarea.fecha));
+  return `- [${tarea.hecha ? 'x' : ' '}] ${tarea.texto} · ${cuando}`;
 }
 
 /** "2026-11-09" → "09/11/2026", el formato de fechas de la bóveda. */

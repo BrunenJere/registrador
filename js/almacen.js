@@ -2,6 +2,7 @@
 
 import { momentoLocal } from './fechas.js';
 import { completarHabitos } from './habitos.js';
+import { completarTareas } from './tareas.js';
 import { normalizar } from './textos.js';
 
 // Lo único que toca localStorage.
@@ -26,6 +27,10 @@ export const CLAVE_OBJETIVOS = 'registrador:v1:objetivos';
 export const CLAVE_LISTAS = 'registrador:v1:listas';
 // La lista de hábitos (§18): nombre y meta de días por semana. Los días hechos son registros.
 export const CLAVE_HABITOS = 'registrador:v1:habitos';
+// Qué módulos lleva cada uno (§19): clave → prendido.
+export const CLAVE_MODULOS = 'registrador:v1:modulos';
+// Las tareas (§19): una lista aparte, porque una tarea se mueve y se tilda; un registro ya pasó.
+export const CLAVE_TAREAS = 'registrador:v1:tareas';
 
 // Todas las operaciones siguen el mismo patrón: leer la lista entera, cambiarla y guardarla
 // entera. Con unos cientos de registros por mes es instantáneo, y es el patrón más simple de
@@ -317,6 +322,10 @@ export function crearAlmacen(storage = globalThis.localStorage) {
   const leerListas = () => leerObjeto(CLAVE_LISTAS, 'Las categorías y los medios');
   /** @param {import('./categorias.js').Listas} listas */
   const guardarListas = (listas) => guardarObjeto(CLAVE_LISTAS, listas);
+  /** Los módulos guardados, o null si nunca se guardaron (se completan con completarModulos). */
+  const leerModulos = () => leerObjeto(CLAVE_MODULOS, 'Los módulos');
+  /** @param {import('./modulos.js').Modulos} modulos */
+  const guardarModulos = (modulos) => guardarObjeto(CLAVE_MODULOS, modulos);
 
   // ---------- Hábitos ----------
 
@@ -328,6 +337,17 @@ export function crearAlmacen(storage = globalThis.localStorage) {
   const leerHabitos = () => completarHabitos(leerLista(CLAVE_HABITOS));
   /** @param {import('./habitos.js').Habito[]} habitos */
   const guardarHabitos = (habitos) => guardarLista(CLAVE_HABITOS, habitos);
+
+  // ---------- Tareas (§19) ----------
+
+  /**
+   * Las tareas ([] si no hay). Lo que está guardado mal se deja afuera.
+   *
+   * @returns {import('./tareas.js').Tarea[]}
+   */
+  const leerTareas = () => completarTareas(leerLista(CLAVE_TAREAS));
+  /** @param {import('./tareas.js').Tarea[]} tareas */
+  const guardarTareas = (tareas) => guardarLista(CLAVE_TAREAS, tareas);
 
   return {
     leerTodos,
@@ -347,8 +367,12 @@ export function crearAlmacen(storage = globalThis.localStorage) {
     guardarObjetivos,
     leerListas,
     guardarListas,
+    leerModulos,
+    guardarModulos,
     leerHabitos,
     guardarHabitos,
+    leerTareas,
+    guardarTareas,
   };
 }
 

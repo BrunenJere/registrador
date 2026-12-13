@@ -1,10 +1,10 @@
 // @ts-check
 
-import { barraDeAvance, barrasHorizontales, cifras, columnasPorDia, dona } from './graficos.js';
+import { barraDeAvance, barrasHorizontales, cifras, columnasPorDia, dona, lineaDePeso } from './graficos.js';
 import { TIPOS, ACTIVIDADES, MOMENTOS } from './listas.js';
 import { OBJETIVOS } from './objetivos.js';
 
-/** @typedef {'plata' | 'deporte' | 'tiempo' | 'comidas'} ClaseDeAnotar lo que se elige en el menú "Qué" */
+/** @typedef {'plata' | 'deporte' | 'tiempo' | 'comidas' | 'peso'} ClaseDeAnotar lo que se elige en el menú "Qué" */
 
 /** El formulario de cada opción del menú "Qué". */
 const FORMULARIOS = {
@@ -12,6 +12,7 @@ const FORMULARIOS = {
   deporte: 'formulario-deporte',
   tiempo: 'formulario-tiempo',
   comidas: 'formulario-comidas',
+  peso: 'formulario-peso',
 };
 
 // Dibuja y lee la pantalla. No decide nada: recibe los datos ya calculados y avisa a app.js
@@ -161,15 +162,231 @@ export function conectarMenuClase(alCambiar) {
 }
 
 /**
- * Elige una opción del menú "Qué" y muestra su formulario (y oculta los otros).
+ * Elige una opción del menú "Qué" y muestra su formulario (y oculta los otros). Con '' no se ve
+ * ningún formulario (no hay módulos para anotar prendidos).
  *
- * @param {ClaseDeAnotar} clase
+ * @param {ClaseDeAnotar | ''} clase
  */
 export function elegirClase(clase) {
   /** @type {HTMLSelectElement} */ ($('clase')).value = clase;
   for (const [opcion, id] of Object.entries(FORMULARIOS)) {
     $(id).hidden = opcion !== clase;
   }
+}
+
+/**
+ * Las opciones del menú "Qué": sólo las de los módulos prendidos (§19). Sin ninguna, el menú se
+ * esconde y aparece el aviso de que no hay nada para anotar.
+ *
+ * @param {{valor: string, nombre: string}[]} opciones
+ */
+export function dibujarMenuClase(opciones) {
+  const menu = /** @type {HTMLSelectElement} */ ($('clase'));
+  menu.replaceChildren(...opciones.map(({ valor, nombre }) => el('option', { value: valor }, nombre)));
+  menu.hidden = opciones.length === 0;
+  $('nada-para-anotar').hidden = opciones.length > 0;
+}
+
+/**
+ * Muestra u oculta la pestaña Anotar (se oculta si no hay nada para anotar ni hábitos).
+ *
+ * @param {boolean} visible
+ */
+export function mostrarBotonAnotar(visible) {
+  const boton = /** @type {HTMLElement} */ (document.querySelector('[data-ir="anotar"]'));
+  boton.hidden = !visible;
+}
+
+// ---------- Tareas (§19) ----------
+
+/** @typedef {'hoy' | 'semana' | 'sin fecha'} VistaDeTareas */
+
+const DIA_CORTO = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+
+/** "2026-12-11" → "vie 11/12". */
+export function diaCorto(/** @type {string} */ fecha) {
+  const [anio, mes, dia] = fecha.split('-').map(Number);
+  return `${DIA_CORTO[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()]} ${fechaLegible(fecha).slice(0, 5)}`;
+}
+
+/** Hoy | Semana | Sin fecha, arriba de Tareas. */
+export function dibujarVistaTareas(/** @type {VistaDeTareas} */ vista, /** @type {(vista: VistaDeTareas) => void} */ alCambiar) {
+  dibujarOpciones($('opciones-tareas'), ['hoy', 'semana', 'sin fecha'], vista, (valor) => alCambiar(/** @type {VistaDeTareas} */ (valor)));
+}
+
+/**
+ * Las opciones de "cuándo" del formulario de agregar, con la elegida.
+ *
+ * @param {{valor: string, nombre: string}[]} opciones
+ * @param {string} elegida
+ */
+export function dibujarCuandoTarea(opciones, elegida) {
+  const menu = /** @type {HTMLSelectElement} */ ($('cuando-tarea'));
+  menu.replaceChildren(...opciones.map(({ valor, nombre }) => el('option', { value: valor }, nombre)));
+  menu.value = elegida;
+}
+
+/** Lo escrito para agregar una tarea. */
+export function leerFormularioTarea() {
+  return { texto: campo('texto-tarea').value, cuando: /** @type {HTMLSelectElement} */ ($('cuando-tarea')).value };
+}
+
+/** Deja el campo vacío y con el foco, para la siguiente (o muestra el error). */
+export function mostrarResultadoTarea(/** @type {string} */ error) {
+  $('error-tarea').textContent = error;
+  if (!error) campo('texto-tarea').value = '';
+  campo('texto-tarea').focus();
+}
+
+/**
+ * Lo que necesita la lista de tareas para dibujarse. Qué tareas van en cada grupo lo decide
+ * tareas.js; acá sólo se dibuja.
+ *
+ * @typedef {object} DatosDeTareas
+ * @property {VistaDeTareas} vista
+ * @property {string} hoy
+ * @property {string} lunes el lunes de la semana que se mira
+ * @property {import('./tareas.js').Tarea[]} atrasadas
+ * @property {import('./tareas.js').Tarea[]} delDia las de hoy
+ * @property {import('./tareas.js').Tarea[]} deLaSemana las de la semana que se mira, sin día
+ * @property {{fecha: string, tareas: import('./tareas.js').Tarea[]}[]} dias los siete de la semana que se mira
+ * @property {import('./tareas.js').Tarea[]} bandeja las sin fecha
+ * @property {string | null} abierta el id de la tarea que se está cambiando
+ * @property {{valor: string, nombre: string}[]} opcionesDeCambio las de "cuándo" al cambiar una tarea
+ */
+
+/**
+ * Lo que se puede hacer con una tarea (lo hace app.js).
+ *
+ * @typedef {object} AccionesDeTareas
+ * @property {(id: string) => void} alTildar
+ * @property {(id: string | null) => void} alAbrir abre (o cierra, con null) el cambio de una tarea
+ * @property {(id: string, texto: string, cuando: string, otroDia: string) => string} alCambiar devuelve el error, o ''
+ * @property {(id: string) => void} alBorrar
+ * @property {() => void} alPasarAHoy
+ */
+
+/**
+ * La lista de tareas según la vista: en Hoy, las atrasadas, las de hoy y las de la semana sin día;
+ * en Semana, lo de la semana sin día y los siete días; en Sin fecha, la bandeja.
+ *
+ * @param {DatosDeTareas} d
+ * @param {AccionesDeTareas} acciones
+ */
+export function dibujarTareas(d, acciones) {
+  const navegar = $('navegar-semana');
+  navegar.hidden = d.vista !== 'semana';
+  if (d.vista === 'semana') {
+    const domingo = d.dias[6]?.fecha ?? d.lunes;
+    $('nombre-semana').textContent = `Del ${diaCorto(d.lunes)} al ${diaCorto(domingo)}`;
+  }
+
+  /** @type {HTMLElement[]} */
+  const grupos = [];
+  /**
+   * @param {string} titulo
+   * @param {import('./tareas.js').Tarea[]} tareas
+   * @param {{vacio?: string, conCuando?: boolean, accion?: HTMLElement, clase?: string}} [opciones]
+   */
+  const grupo = (titulo, tareas, { vacio = '', conCuando = false, accion, clase = '' } = {}) => {
+    if (tareas.length === 0 && !vacio) return;
+    const cabecera = el('div', { class: 'grupo-tareas-titulo' }, el('h2', {}, titulo));
+    // Un día vacío de la semana va en una sola línea, para que la semana entre en la pantalla.
+    if (tareas.length === 0 && vacio === '—') {
+      grupos.push(el('section', { class: `grupo-tareas dia-vacio${clase ? ` ${clase}` : ''}` }, cabecera));
+      return;
+    }
+    if (accion) cabecera.append(accion);
+    const lista = tareas.length > 0 ? el('ul', { class: 'tareas' }, ...tareas.map((t) => itemDeTarea(t, conCuando, d, acciones))) : el('p', { class: 'ayuda' }, vacio);
+    grupos.push(el('section', { class: `grupo-tareas${clase ? ` ${clase}` : ''}` }, cabecera, lista));
+  };
+
+  if (d.vista === 'hoy') {
+    if (d.atrasadas.length > 0) {
+      const pasar = el('button', { type: 'button', class: 'boton-texto' }, 'Pasar todas a hoy');
+      pasar.addEventListener('click', acciones.alPasarAHoy);
+      grupo(`Atrasadas (${d.atrasadas.length})`, d.atrasadas, { conCuando: true, accion: pasar, clase: 'atrasadas' });
+    }
+    grupo(`Hoy · ${diaConNombre(d.hoy)}`, d.delDia, { vacio: 'Nada para hoy todavía.' });
+    grupo('De la semana (sin día)', d.deLaSemana);
+  } else if (d.vista === 'semana') {
+    grupo('De la semana (sin día)', d.deLaSemana);
+    for (const { fecha, tareas } of d.dias) {
+      grupo(conMayuscula(diaConNombre(fecha)), tareas, { vacio: '—', clase: fecha === d.hoy ? 'es-hoy' : '' });
+    }
+  } else {
+    grupo('Sin fecha', d.bandeja, { vacio: 'La bandeja está vacía: acá va lo que todavía no tiene día.' });
+  }
+  $('lista-tareas').replaceChildren(...grupos);
+}
+
+/**
+ * Una tarea: el círculo para tildarla y el texto, que al tocarlo abre el cambio.
+ *
+ * @param {import('./tareas.js').Tarea} t
+ * @param {boolean} conCuando mostrar el día (en Atrasadas)
+ * @param {DatosDeTareas} d
+ * @param {AccionesDeTareas} acciones
+ */
+function itemDeTarea(t, conCuando, d, acciones) {
+  const hecha = Boolean(t.hecha);
+  const tilde = el('button', { type: 'button', class: 'tilde-tarea', role: 'checkbox', 'aria-checked': String(hecha), 'aria-label': `${hecha ? 'Destildar' : 'Tildar'}: ${t.texto}` }, hecha ? '✓' : '');
+  tilde.addEventListener('click', () => acciones.alTildar(t.id));
+  const texto = el('button', { type: 'button', class: 'texto-tarea', 'aria-expanded': String(d.abierta === t.id) }, t.texto);
+  texto.addEventListener('click', () => acciones.alAbrir(d.abierta === t.id ? null : t.id));
+  const fila = el('div', { class: 'fila-tarea' }, tilde, texto);
+  if (conCuando && t.fecha) fila.append(el('span', { class: 'cuando-tarea' }, t.cuando === 'semana' ? `sem. ${fechaLegible(t.fecha).slice(0, 5)}` : diaCorto(t.fecha)));
+  const item = el('li', { class: `tarea${hecha ? ' hecha' : ''}` }, fila);
+  if (d.abierta === t.id) item.append(cambioDeTarea(t, d, acciones));
+  return item;
+}
+
+/**
+ * Abajo de una tarea abierta: cambiarle el texto o el cuándo, o borrarla.
+ *
+ * @param {import('./tareas.js').Tarea} t
+ * @param {DatosDeTareas} d
+ * @param {AccionesDeTareas} acciones
+ */
+function cambioDeTarea(t, d, acciones) {
+  const texto = /** @type {HTMLInputElement} */ (el('input', { type: 'text', maxlength: '120', 'aria-label': 'Texto de la tarea' }));
+  texto.value = t.texto;
+  const cuando = /** @type {HTMLSelectElement} */ (el('select', { 'aria-label': 'Cuándo' }, ...d.opcionesDeCambio.map(({ valor, nombre }) => el('option', { value: valor }, nombre))));
+  const actual = t.cuando === 'sin fecha' ? 'sin fecha' : `${t.cuando}:${t.fecha}`;
+  // Una tarea de otra semana conserva su semana como opción (si no, guardar sin tocar la movería).
+  if (t.cuando === 'semana' && t.fecha && !d.opcionesDeCambio.some((o) => o.valor === actual)) {
+    cuando.prepend(el('option', { value: actual }, `Semana del ${fechaLegible(t.fecha).slice(0, 5)}`));
+  }
+  cuando.value = [...cuando.options].some((o) => o.value === actual) ? actual : 'otro';
+  const otroDia = /** @type {HTMLInputElement} */ (el('input', { type: 'date', 'aria-label': 'Otro día' }));
+  otroDia.value = t.cuando === 'dia' && t.fecha ? t.fecha : d.hoy;
+  otroDia.hidden = cuando.value !== 'otro';
+  cuando.addEventListener('change', () => {
+    otroDia.hidden = cuando.value !== 'otro';
+  });
+  const error = el('p', { class: 'error' });
+  const guardar = el('button', { type: 'submit', class: 'boton-principal' }, 'Guardar');
+  const borrar = el('button', { type: 'button', class: 'boton-secundario' }, 'Borrar');
+  const cancelar = el('button', { type: 'button', class: 'boton-secundario' }, 'Cancelar');
+  borrar.addEventListener('click', () => acciones.alBorrar(t.id));
+  cancelar.addEventListener('click', () => acciones.alAbrir(null));
+  const formulario = el('form', { class: 'cambio-tarea', novalidate: '' }, texto, cuando, otroDia, error, el('div', { class: 'acciones' }, guardar, borrar, cancelar));
+  formulario.addEventListener('submit', (evento) => {
+    evento.preventDefault();
+    error.textContent = acciones.alCambiar(t.id, texto.value, cuando.value, otroDia.value);
+  });
+  return formulario;
+}
+
+/** Muestra u oculta la pestaña Tareas (se oculta con el módulo apagado). */
+export function mostrarBotonTareas(/** @type {boolean} */ visible) {
+  /** @type {HTMLElement} */ (document.querySelector('[data-ir="tareas"]')).hidden = !visible;
+}
+
+/** La pestaña que se ve ahora. */
+export function pestanaActual() {
+  const visible = /** @type {HTMLElement | null} */ (document.querySelector('.pestana:not([hidden])'));
+  return visible?.dataset.pestana ?? 'anotar';
 }
 
 // ---------- Hábitos (§18) ----------
@@ -315,13 +532,16 @@ const FOCO_DE_CAMPO = {
     items: '#boton-agregar-item',
     detalle: '#detalle-comida',
   },
+  'formulario-peso': {
+    kg: '#kg-peso',
+  },
 };
 
 /**
  * Muestra cada error al lado de su campo y lleva el foco al primero.
  *
  * @param {import('./tipos.js').ErrorDeValidacion[]} errores
- * @param {'formulario' | 'formulario-deporte' | 'formulario-tiempo' | 'formulario-comidas'} idFormulario
+ * @param {'formulario' | 'formulario-deporte' | 'formulario-tiempo' | 'formulario-comidas' | 'formulario-peso'} idFormulario
  */
 export function mostrarErrores(errores, idFormulario) {
   const formulario = $(idFormulario);
@@ -548,6 +768,26 @@ export function dibujarFormularioTiempo(v) {
 /** Lo cargado en el formulario de tiempo; los minutos como texto. */
 export function leerFormularioTiempo() {
   return { minutosTexto: campo('minutos-tiempo').value, que: campo('que-tiempo').value.trim() };
+}
+
+// ---------- Formulario de peso (§19) ----------
+
+/**
+ * @param {{kg: string, ultimo: {fecha: string, kg: number} | null, editando: boolean}} v
+ *   ultimo: el último peso anotado, para tenerlo a la vista
+ */
+export function dibujarFormularioPeso(v) {
+  campo('kg-peso').value = v.kg;
+  $('ultimo-peso').textContent = v.ultimo ? `Último: ${kg(v.ultimo.kg)} kg, el ${diaConNombre(v.ultimo.fecha)}.` : '';
+  ponerTitulo(v.editando);
+  $('boton-guardar-peso').textContent = v.editando ? 'Guardar cambios' : 'Guardar';
+  $('boton-cancelar-peso').hidden = !v.editando;
+  limpiarErrores($('formulario-peso'));
+}
+
+/** Lo escrito en el formulario de peso. */
+export function leerFormularioPeso() {
+  return { kgTexto: campo('kg-peso').value };
 }
 
 // ---------- Formulario de comidas ----------
@@ -850,6 +1090,9 @@ const MACROS = /** @type {const} */ ([
  * @property {Record<string, number | null>} metas los objetivos ya llevados a cada período
  * @property {HabitosDelPanel} habitos
  * @property {AnioDelPanel | null} anio sólo en la vista Año
+ * @property {Record<string, boolean>} modulos qué tarjetas se ven (§19)
+ * @property {ReturnType<typeof import('./peso.js').resumenDePeso>} peso del período (§19)
+ * @property {{total: number, hechas: number}} tareas del período (§19)
  */
 
 /**
@@ -881,10 +1124,19 @@ const MACROS = /** @type {const} */ ([
  */
 export function dibujarPanel(d) {
   $('rango-registros').textContent = nombreDelPeriodo(d.vista, d.desde, d.hasta);
-  const tarjetas = [tarjetaComidas(d), d.anio ? tarjetaDelAnio(d, d.anio) : tarjetaDeporte(d)];
-  if (d.habitos.lista.length > 0) tarjetas.push(tarjetaHabitos(d));
-  tarjetas.push(tarjetaPlata(d));
-  if (d.tiempo.minutos > 0 || d.metas.horasTiempo) tarjetas.push(tarjetaTiempo(d));
+  const { modulos } = d;
+  const tarjetas = [];
+  // Las tareas, arriba y en una línea: en el día o la semana, cuántas se hicieron (§19).
+  if (modulos.tareas && d.tareas.total > 0 && (d.vista === 'día' || d.vista === 'semana')) {
+    const { hechas, total } = d.tareas;
+    tarjetas.push(tarjeta('Tareas', d.vista === 'día' ? 'del día' : 'de la semana', [barraDeAvance({ etiqueta: 'Hechas', valor: String(hechas), meta: String(total), avance: hechas / total })]));
+  }
+  if (modulos.comidas) tarjetas.push(tarjetaComidas(d));
+  if (modulos.deporte) tarjetas.push(d.anio ? tarjetaDelAnio(d, d.anio) : tarjetaDeporte(d));
+  if (modulos.habitos && d.habitos.lista.length > 0) tarjetas.push(tarjetaHabitos(d));
+  if (modulos.peso) tarjetas.push(tarjetaPeso(d));
+  if (modulos.plata) tarjetas.push(tarjetaPlata(d));
+  if (modulos.tiempo && (d.tiempo.minutos > 0 || d.metas.horasTiempo)) tarjetas.push(tarjetaTiempo(d));
   $('panel').replaceChildren(...tarjetas);
 }
 
@@ -937,6 +1189,67 @@ function tarjetaComidas(/** @type {DatosDelPanel} */ d) {
   const sinValores = avisoSinValores(comidas.total.sinValores);
   if (sinValores) contenido.push(el('p', { class: 'ayuda' }, sinValores));
   return tarjeta('Comidas', aclaracion, contenido);
+}
+
+/** Los kg con sus dos decimales, como se anotan: 81.25 → "81,25". */
+const KG_AR = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+const kg = (/** @type {number} */ numero) => KG_AR.format(numero);
+
+/** "−0,6 kg" / "+0,4 kg" / "0 kg". */
+const kgConSigno = (/** @type {number} */ valor) => `${valor > 0 ? '+' : valor < 0 ? '−' : ''}${kg(Math.abs(valor))} kg`;
+
+/**
+ * Peso (§19): el último peso y cuánto cambió en el período, el objetivo y cuánto falta, y si va
+ * arriba o abajo de lo esperado al ritmo elegido. En el mes y el año, la línea.
+ *
+ * @param {DatosDelPanel} d
+ */
+function tarjetaPeso(d) {
+  const p = d.peso;
+  const aclaracion = d.vista === 'día' ? 'el día' : d.vista === 'semana' ? 'en la semana' : d.vista === 'mes' ? 'en el mes' : 'en el año';
+  if (!p.ultimo) return tarjeta('Peso', aclaracion, [el('p', { class: 'ayuda' }, 'Todavía no hay pesos anotados hasta esta fecha. Se anota desde Anotar → Peso.')]);
+
+  const deAntes = p.puntos.length === 0; // el último es de antes del período
+  /** @type {(Node | string)[]} */
+  const contenido = [
+    cifras([
+      { etiqueta: `Último · ${deAntes ? fechaLegible(p.ultimo.fecha).slice(0, 5) : diaConNombre(p.ultimo.fecha)}`, valor: `${kg(p.ultimo.kg)} kg` },
+      { etiqueta: d.vista === 'día' ? 'Cambio desde el anterior' : `Cambio ${aclaracion}`, valor: p.cambio === null ? '—' : kgConSigno(p.cambio) },
+    ]),
+  ];
+  /** @type {string[]} */
+  const lineas = [];
+  if (p.rango) {
+    const objetivo = p.rango.min === p.rango.max ? `${kg(p.rango.min)} kg` : `${kg(p.rango.min)} – ${kg(p.rango.max)} kg`;
+    const falta = /** @type {number} */ (p.falta);
+    lineas.push(`Objetivo: ${objetivo} · ${falta === 0 ? 'adentro del objetivo' : `faltan ${kg(Math.abs(falta))} kg`}`);
+  }
+  // Lo esperado importa mientras se va hacia el objetivo; adentro, ya no.
+  if (p.falta === 0) {
+    // nada que agregar
+  } else if (p.diferencia !== null && p.esperado !== null) {
+    const donde = p.diferencia === 0 ? 'justo en lo esperado' : `${kg(Math.abs(p.diferencia))} kg ${p.diferencia > 0 ? 'arriba' : 'abajo'} de lo esperado`;
+    lineas.push(`Esperado al ${fechaLegible(p.ultimo.fecha).slice(0, 5)}: ${kg(p.esperado)} kg · ${donde}`);
+  } else if (p.rango) {
+    lineas.push('Con un ritmo por semana en Ajustes → Peso se ve lo esperado a la fecha.');
+  }
+  for (const texto of lineas) contenido.push(el('p', { class: 'ayuda' }, texto));
+
+  if ((d.vista === 'mes' || d.vista === 'año') && (p.puntos.length > 0 || p.linea.length > 1)) {
+    const anioTexto = d.desde.slice(0, 4);
+    contenido.push(
+      lineaDePeso({
+        puntos: p.puntos,
+        esperada: p.linea,
+        desde: d.desde,
+        hasta: d.hasta,
+        formato: (valor) => `${kg(valor)} kg`,
+        etiquetaDe: d.vista === 'año' ? (f) => (f.slice(8, 10) === '01' && f.startsWith(anioTexto) ? INICIAL_DEL_MES[Number(f.slice(5, 7)) - 1] : '') : (f) => (['01', '08', '15', '22', '29'].includes(f.slice(8, 10)) ? String(Number(f.slice(8, 10))) : ''),
+        descripcion: `Peso ${aclaracion}: ${p.puntos.length} pesos anotados${p.linea.length > 1 ? ', con la línea esperada' : ''}`,
+      }),
+    );
+  }
+  return tarjeta('Peso', aclaracion, contenido);
 }
 
 /** Deporte: corridas, fuerza, km y horas contra los objetivos. */
@@ -1160,6 +1473,7 @@ function itemSegunClase(/** @type {import('./tipos.js').Registro} */ registro, /
   if (registro.clase === 'tiempo') return itemDeTiempo(registro, acciones);
   if (registro.clase === 'comida') return itemDeComida(registro, resumir.comida, acciones);
   if (registro.clase === 'habito') return itemDeLista({ registro, titulo: registro.datos.habito, meta: 'Hábito', derecha: '✓ hecho', claseDerecha: '', acciones, editable: false });
+  if (registro.clase === 'peso') return itemDeLista({ registro, titulo: 'Peso', meta: '', derecha: `${kg(registro.datos.kg)} kg`, claseDerecha: '', acciones });
   return itemDePlata(registro, acciones);
 }
 
@@ -1275,37 +1589,30 @@ function itemDeLista({ registro, titulo, meta, derecha, claseDerecha, acciones, 
   return el('li', { class: 'registro' }, resumen, botones);
 }
 
+// ---------- Copiar detalle (en Registros, desde §19) ----------
+
+const COPIAR = { día: 'Copiar el detalle del día', semana: 'Copiar el detalle de la semana', mes: 'Copiar el detalle del mes', año: 'Copiar el detalle del año' };
+
+/**
+ * El botón de Copiar detalle dice qué copia, y "Ver el texto" muestra lo que se va a copiar.
+ *
+ * @param {Vista} vista
+ * @param {string} texto
+ */
+export function dibujarCopiarDetalle(vista, texto) {
+  $('boton-copiar').textContent = COPIAR[vista];
+  $('texto-detalle').textContent = texto;
+}
+
 // ---------- Configuración ----------
 
 /**
- * Dibuja Semana | Día y la fecha de Copiar detalle (dentro de los ajustes).
- *
- * @param {'semana' | 'día'} periodo
- * @param {string} fecha "aaaa-mm-dd"
- * @param {(periodo: 'semana' | 'día') => void} alCambiarPeriodo
- */
-export function dibujarPeriodoDetalle(periodo, fecha, alCambiarPeriodo) {
-  dibujarOpciones($('opciones-periodo'), ['semana', 'día'], periodo, (valor) =>
-    alCambiarPeriodo(/** @type {'semana' | 'día'} */ (valor)),
-  );
-  campo('fecha-detalle').value = fecha;
-}
-
-/** La fecha elegida en Copiar detalle ("aaaa-mm-dd", o '' si se borró). */
-export function leerFechaDetalle() {
-  return campo('fecha-detalle').value;
-}
-
-/**
  * @param {object} p
- * @param {string} p.desde "aaaa-mm-dd"
- * @param {string} p.hasta "aaaa-mm-dd"
- * @param {string} p.texto lo que se va a copiar, para "Ver el texto"
  * @param {string | null} p.ultimoRespaldo
  * @param {number} p.alimentosEnTabla cuántos alimentos tiene la tabla de comidas
  * @param {number} p.acentosRotos cuántos textos guardados tienen los acentos rotos
  */
-export function dibujarConfiguracion({ desde, hasta, texto, ultimoRespaldo, alimentosEnTabla, acentosRotos }) {
+export function dibujarConfiguracion({ ultimoRespaldo, alimentosEnTabla, acentosRotos }) {
   $('seccion-acentos').hidden = acentosRotos === 0;
   $('texto-acentos').textContent = `Hay ${acentosRotos} ${acentosRotos === 1 ? 'texto guardado' : 'textos guardados'} con los acentos rotos (como «comÃºn» en vez de «común»).`;
   $('estado-tabla').textContent =
@@ -1313,9 +1620,6 @@ export function dibujarConfiguracion({ desde, hasta, texto, ultimoRespaldo, alim
       ? `Hay ${alimentosEnTabla} alimento${alimentosEnTabla === 1 ? '' : 's'} cargado${alimentosEnTabla === 1 ? '' : 's'}.`
       : 'No hay tabla cargada. Sin tabla, las kcal y los macros se escriben a mano (o quedan vacíos).';
   $('boton-borrar-tabla').hidden = alimentosEnTabla === 0;
-  $('periodo-detalle').textContent =
-    desde === hasta ? `Se copia el ${diaConNombre(desde)}.` : `Se copia del ${diaConNombre(desde)} al ${diaConNombre(hasta)}.`;
-  $('texto-detalle').textContent = texto;
   $('ultimo-respaldo').textContent = ultimoRespaldo
     ? `Último respaldo: ${fechaLegible(ultimoRespaldo)}.`
     : 'Todavía no descargaste ningún respaldo.';
@@ -1332,13 +1636,22 @@ export function dibujarConfiguracion({ desde, hasta, texto, ultimoRespaldo, alim
 export function conectarAjustes(alAbrir) {
   const panel = /** @type {HTMLDialogElement} */ ($('ajustes'));
   const boton = $('boton-ajustes');
+  // Los avisos ("Guardado.") pasan adentro del panel mientras está abierto: un <dialog> abierto
+  // queda por encima de todo, y afuera no se verían.
+  const avisos = $('avisos');
   boton.addEventListener('click', () => {
+    // Cada vez que se abre, las secciones arrancan cerradas: se ve Qué llevás y la lista de módulos.
+    for (const seccion of panel.querySelectorAll('details.seccion-ajustes')) /** @type {HTMLDetailsElement} */ (seccion).open = false;
     alAbrir();
     panel.showModal();
+    panel.append(avisos);
     boton.setAttribute('aria-expanded', 'true');
   });
   $('cerrar-ajustes').addEventListener('click', () => panel.close());
-  panel.addEventListener('close', () => boton.setAttribute('aria-expanded', 'false'));
+  panel.addEventListener('close', () => {
+    document.body.append(avisos);
+    boton.setAttribute('aria-expanded', 'false');
+  });
   // Un toque afuera del panel cae en el propio <dialog> (en su fondo): ahí se cierra.
   panel.addEventListener('click', (evento) => {
     const caja = panel.getBoundingClientRect();
@@ -1385,58 +1698,75 @@ export function dibujarListasEditables(listas, { alAgregar, alQuitar }) {
   );
 }
 
-const POR = { día: 'por día', semana: 'por semana', mes: 'por mes', año: 'por año' }; // año: no encabeza ningún grupo
-const GRUPOS = { comidas: 'Comidas', deporte: 'Deporte', tiempo: 'Tiempo', plata: 'Plata' };
+// ---------- Módulos y objetivos (§19) ----------
 
 /**
- * Dibuja el formulario de objetivos, agrupado (Comidas por día, Deporte por semana…).
+ * "Qué llevás": un interruptor por módulo. Prendido = relleno marino, como un hábito hecho.
+ *
+ * @param {{clave: string, nombre: string, prendido: boolean}[]} modulos
+ * @param {(clave: string, prendido: boolean) => string} alCambiar devuelve el error ('' si salió bien)
+ */
+export function dibujarInterruptores(modulos, alCambiar) {
+  const error = $('error-modulos');
+  error.textContent = '';
+  $('interruptores-modulos').replaceChildren(
+    ...modulos.map(({ clave, nombre, prendido }) => {
+      const boton = el('button', { type: 'button', class: 'habito', role: 'switch', 'aria-checked': String(prendido) }, el('span', { class: 'tilde', 'aria-hidden': 'true' }, prendido ? '✓' : ''), nombre);
+      boton.addEventListener('click', () => {
+        error.textContent = alCambiar(clave, !prendido);
+      });
+      return boton;
+    }),
+  );
+}
+
+/**
+ * En los ajustes se ven sólo las secciones de los módulos prendidos.
+ *
+ * @param {Record<string, boolean>} modulos
+ */
+export function mostrarSeccionesDeModulos(modulos) {
+  for (const seccion of $('ajustes').querySelectorAll('[data-modulo]')) {
+    const clave = /** @type {string} */ (/** @type {HTMLElement} */ (seccion).dataset.modulo);
+    /** @type {HTMLElement} */ (seccion).hidden = !modulos[clave];
+  }
+}
+
+const POR = { día: 'por día', semana: 'por semana', mes: 'por mes', año: 'por año' };
+
+/**
+ * Los objetivos, cada uno en la sección de su módulo, con un subtítulo por período ("Por semana").
+ * Se guardan solos: al salir de un campo se avisa a app.js, que lo valida y lo guarda. Si está mal,
+ * el error queda debajo del campo.
  *
  * @param {Record<string, number | null>} objetivos
+ * @param {(clave: string, texto: string) => string} alCambiar devuelve el error ('' si se guardó)
  */
-export function dibujarObjetivos(objetivos) {
-  /** @type {Map<string, HTMLElement>} */
-  const grupos = new Map();
-  for (const o of OBJETIVOS) {
-    if (!grupos.has(o.grupo)) {
-      grupos.set(o.grupo, el('div', { class: 'grupo-objetivos' }, el('h3', {}, `${GRUPOS[o.grupo]} · ${POR[o.por]}`)));
+export function dibujarObjetivos(objetivos, alCambiar) {
+  for (const contenedor of $('ajustes').querySelectorAll('[data-grupo]')) {
+    const grupo = /** @type {HTMLElement} */ (contenedor).dataset.grupo;
+    /** @type {HTMLElement[]} */
+    const filas = [];
+    let tituloActual = '';
+    for (const o of OBJETIVOS.filter((x) => x.grupo === grupo)) {
+      // Los km del año van con los de la semana: su nombre ya dice el período. El peso no tiene período.
+      const titulo = o.sinPeriodo ? 'Objetivo' : `Objetivos ${POR[o.por]}`;
+      if (titulo !== tituloActual && o.por !== 'año') {
+        tituloActual = titulo;
+        filas.push(el('h3', {}, titulo));
+      }
+      const id = `objetivo-${o.clave}`;
+      const entrada = /** @type {HTMLInputElement} */ (el('input', { id, type: 'text', inputmode: o.tipo === 'entero' ? 'numeric' : 'decimal', placeholder: '—' }));
+      const valor = objetivos[o.clave];
+      entrada.value = valor === null ? '' : o.tipo === 'monto' ? NUMERO_AR.format(valor) : String(valor).replace('.', ',');
+      const error = el('p', { class: 'error' });
+      entrada.addEventListener('change', () => {
+        error.textContent = alCambiar(o.clave, entrada.value);
+      });
+      filas.push(el('div', { class: 'objetivo' }, el('label', { for: id }, o.etiqueta), entrada, el('span', { class: 'unidad' }, o.unidad), error));
     }
-    const id = `objetivo-${o.clave}`;
-    const entrada = /** @type {HTMLInputElement} */ (
-      el('input', { id, type: 'text', inputmode: o.tipo === 'entero' ? 'numeric' : 'decimal', 'data-objetivo': o.clave, placeholder: '—' })
-    );
-    const valor = objetivos[o.clave];
-    entrada.value = valor === null ? '' : o.tipo === 'monto' ? NUMERO_AR.format(valor) : String(valor).replace('.', ',');
-    // Los km del año van en Deporte (por semana): su nombre ya dice el período.
-    grupos.get(o.grupo)?.append(
-      el('div', { class: 'objetivo' }, el('label', { for: id }, o.etiqueta), entrada, el('span', { class: 'unidad' }, o.unidad), el('p', { class: 'error', 'data-error': o.clave })),
-    );
+    contenedor.replaceChildren(el('div', { class: 'grupo-objetivos' }, ...filas, el('p', { class: 'ayuda' }, 'Vacío = sin objetivo.')));
   }
-  $('campos-objetivos').replaceChildren(...grupos.values());
-}
-
-/** Lo escrito en el formulario de objetivos: clave → texto. */
-export function leerFormularioObjetivos() {
-  /** @type {Record<string, string>} */
-  const textos = {};
-  for (const entrada of $('campos-objetivos').querySelectorAll('input[data-objetivo]')) {
-    textos[/** @type {string} */ (/** @type {HTMLElement} */ (entrada).dataset.objetivo)] = /** @type {HTMLInputElement} */ (entrada).value;
-  }
-  return textos;
-}
-
-/**
- * Muestra los errores de los objetivos al lado de cada campo.
- *
- * @param {{campo: string, mensaje: string}[]} errores
- */
-export function mostrarErroresObjetivos(errores) {
-  const formulario = $('formulario-objetivos');
-  for (const lugar of formulario.querySelectorAll('[data-error]')) lugar.textContent = '';
-  for (const { campo: clave, mensaje } of errores) {
-    const lugar = formulario.querySelector(`[data-error="${clave}"]`);
-    if (lugar) lugar.textContent = mensaje;
-  }
-  /** @type {HTMLElement | null} */ (formulario.querySelector(`#objetivo-${errores[0]?.campo}`))?.focus();
 }
 
 // ---------- Pestañas y avisos ----------
@@ -1444,7 +1774,7 @@ export function mostrarErroresObjetivos(errores) {
 /**
  * Muestra una pestaña y oculta las otras.
  *
- * @param {'anotar' | 'registros'} nombre
+ * @param {'anotar' | 'tareas' | 'registros'} nombre
  */
 export function mostrarPestana(nombre) {
   for (const seccion of document.querySelectorAll('.pestana')) {

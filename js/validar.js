@@ -4,6 +4,7 @@ import { LISTAS_POR_DEFECTO } from './categorias.js';
 import { TIPOS, MONEDAS, ACTIVIDADES, MOMENTOS } from './listas.js';
 import { hoyLocal, esFechaValida } from './fechas.js';
 import { buscarHecho, mismoHabito } from './habitos.js';
+import { buscarPesoDelDia } from './peso.js';
 
 // Un ID de proyecto de la bóveda: una letra mayúscula y dos dígitos (P05, C01, S03).
 const FORMATO_PROYECTO = /^[A-Z]\d{2}$/;
@@ -226,6 +227,34 @@ export function validarHabito(registro, hoy, habitos, registros) {
     errores.push({ campo: 'habito', mensaje: 'Ese hábito no está en la lista.' });
   } else if (buscarHecho(registros, habito, fecha)) {
     errores.push({ campo: 'habito', mensaje: `«${habito}» ya está marcado ese día.` });
+  }
+  return errores;
+}
+
+/**
+ * Revisa un peso (§19): la fecha, los kg (de 20 a 400, con dos decimales como mucho) y que ese día
+ * no tenga otro (se anota uno por día).
+ *
+ * @param {Pick<import('./tipos.js').Registro, 'fecha' | 'datos'>} registro
+ * @param {string} hoy
+ * @param {readonly import('./tipos.js').Registro[]} registros los guardados
+ * @param {string | null} [editandoId] el que se está editando, que no cuenta como repetido
+ * @returns {import('./tipos.js').ErrorDeValidacion[]} vacía si se puede guardar
+ */
+export function validarPeso(registro, hoy, registros, editandoId = null) {
+  /** @type {import('./tipos.js').ErrorDeValidacion[]} */
+  const errores = [];
+  const { fecha, datos } = registro;
+  revisarFecha(fecha, hoy, errores);
+  const kg = datos.kg;
+  if (typeof kg !== 'number' || !Number.isFinite(kg)) {
+    errores.push({ campo: 'kg', mensaje: 'Escribí los kg (por ejemplo, 72,5).' });
+  } else if (kg < 20 || kg > 400 || !tieneHastaDosDecimales(kg)) {
+    errores.push({ campo: 'kg', mensaje: 'Los kg tienen que ser de 20 a 400, con 2 decimales como mucho.' });
+  }
+  const otro = buscarPesoDelDia(registros, fecha);
+  if (otro && otro.id !== editandoId) {
+    errores.push({ campo: 'kg', mensaje: 'Ese día ya tiene un peso anotado: editalo desde Registros.' });
   }
   return errores;
 }

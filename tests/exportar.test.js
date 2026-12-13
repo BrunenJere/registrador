@@ -162,3 +162,21 @@ test('textoDeDetalle: el tiempo, con las horas por tema si es una semana entera'
   );
   assert.ok(!textoDeDetalle(lista, '2026-11-10', '2026-11-10', MOMENTO).includes('Horas por tema')); // un día: sin el total por tema
 });
+
+test('textoDeDetalle de un mes (desde §19 se copia lo que se mira en Registros)', () => {
+  const texto = textoDeDetalle(SEMANA, '2026-11-01', '2026-11-30', MOMENTO);
+  assert.equal(texto.split('\n')[0], 'REGISTRADOR · del 01/11/2026 al 30/11/2026 · copiado el 15/11/2026 21:30');
+  assert.ok(!texto.includes('## Deporte de la semana')); // la fila semanal sólo sale con una semana justa
+});
+
+test('textoDeDetalle: las tareas del período, como casillas de la bóveda (§19)', () => {
+  const tareas = [
+    { id: 'a', texto: 'Llamar al contador', cuando: 'dia', fecha: '2026-11-10', hecha: '2026-11-10', creada: MOMENTO },
+    { id: 'b', texto: 'Ordenar el placard', cuando: 'semana', fecha: '2026-11-09', hecha: null, creada: MOMENTO },
+    { id: 'c', texto: 'Fuera de la semana', cuando: 'dia', fecha: '2026-11-20', hecha: null, creada: MOMENTO },
+    { id: 'd', texto: 'Bandeja', cuando: 'sin fecha', fecha: null, hecha: null, creada: MOMENTO },
+  ];
+  const texto = textoDeDetalle([], '2026-11-09', '2026-11-15', MOMENTO, tareas);
+  assert.ok(texto.endsWith(['## Tareas (1 de 2 hechas)', '- [x] Llamar al contador · 10/11/2026', '- [ ] Ordenar el placard · semana del 09/11/2026'].join('\n')));
+  assert.ok(!texto.includes('No hay registros'));
+});

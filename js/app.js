@@ -9,14 +9,17 @@ import { textoDeDetalle } from './exportar.js';
 import { hoyLocal, lunesDe, momentoLocal, periodoDe, sumarDias } from './fechas.js';
 import { buscarGuardado, guardadosDe } from './guardados.js';
 import { agregarHabito, buscarHecho, cambiarMeta, quitarHabito, resumenDeHabitos } from './habitos.js';
+import { MODULOS, cambiarModulo, completarModulos, modulosUsados, opcionesDeAnotar, seVeLaClase } from './modulos.js';
 import { leerEntero, leerMonto } from './numeros.js';
-import { OBJETIVOS, completarObjetivos, leerObjetivos, metaDelPeriodo } from './objetivos.js';
+import { OBJETIVOS, completarObjetivos, leerObjetivo, metaDelPeriodo } from './objetivos.js';
+import { pesosAnotados, resumenDePeso } from './peso.js';
 import { diasEntre, repartoDeMacros, resumenDelAnio, resumenDelPeriodo } from './panel.js';
 import { descargarRespaldo, importarRespaldo } from './respaldo.js';
+import { agregarTarea, atrasadas, borrarTarea, cambiarTarea, pasarAHoy, resumenDeTareas, tareasDeLaSemana, tareasDelDia, tareasSinFecha, tildarTarea } from './tareas.js';
 import { ultimoMedio } from './resumen.js';
 import { leerTextoDeArchivo, repararAcentosEnDatos } from './textos.js';
 import { resumenDeTiempo, temasDeTiempo } from './tiempo.js';
-import { validarComida, validarEjercicio, validarFinanza, validarHabito, validarTiempo } from './validar.js';
+import { validarComida, validarEjercicio, validarFinanza, validarHabito, validarPeso, validarTiempo } from './validar.js';
 import {
   agregarEjercicio,
   agregarItemComida,
@@ -26,32 +29,43 @@ import {
   conectarGuardados,
   conectarMenuClase,
   dibujarConfiguracion,
+  dibujarCopiarDetalle,
+  dibujarCuandoTarea,
   dibujarDetalle,
   dibujarFormulario,
   dibujarFormularioComida,
   dibujarFormularioDeporte,
+  dibujarFormularioPeso,
   dibujarFormularioTiempo,
   dibujarFranjaHabitos,
   dibujarGuardados,
   dibujarHabitosEditables,
+  dibujarInterruptores,
   dibujarListasEditables,
+  dibujarMenuClase,
   dibujarObjetivos,
   dibujarPanel,
-  dibujarPeriodoDetalle,
+  dibujarTareas,
   dibujarVistaRegistros,
+  dibujarVistaTareas,
+  diaCorto,
   elegirClase,
   leerFecha,
-  leerFechaDetalle,
   leerFechaRegistros,
   leerFormulario,
   leerFormularioComida,
   leerFormularioDeporte,
-  leerFormularioObjetivos,
+  leerFormularioPeso,
+  leerFormularioTarea,
   leerFormularioTiempo,
   mostrarAviso,
+  mostrarBotonAnotar,
+  mostrarBotonTareas,
   mostrarErrores,
-  mostrarErroresObjetivos,
   mostrarPestana,
+  mostrarResultadoTarea,
+  mostrarSeccionesDeModulos,
+  pestanaActual,
   ponerFecha,
 } from './pantalla.js';
 
@@ -60,23 +74,27 @@ import {
 
 const almacen = crearAlmacen();
 
-/** @typedef {'plata' | 'deporte' | 'tiempo' | 'comidas'} ClaseDeAnotar */
+/** @typedef {'plata' | 'deporte' | 'tiempo' | 'comidas' | 'peso'} ClaseDeAnotar */
 
 /** La clase guardada en el registro para cada opción del menú "Qué". */
-const CLASE_DE_REGISTRO = { plata: 'finanza', deporte: 'ejercicio', tiempo: 'tiempo', comidas: 'comida' };
+const CLASE_DE_REGISTRO = { plata: 'finanza', deporte: 'ejercicio', tiempo: 'tiempo', comidas: 'comida', peso: 'peso' };
 
 /** Estado que vive sólo mientras la app está abierta. */
 const estado = {
-  /** @type {ClaseDeAnotar} qué formulario se ve en Anotar */
+  /** @type {ClaseDeAnotar | ''} qué formulario se ve en Anotar ('' si no hay ningún módulo para anotar prendido) */
   clase: 'plata',
   /** @type {string | null} el id del registro que se está editando, o null si es uno nuevo */
   editandoId: null,
   /** @type {string} la última actividad anotada, para dejarla elegida en el formulario */
   ultimaActividad: 'correr',
-  /** @type {'día' | 'semana' | 'mes' | 'año'} qué se ve en Registros */
+  /** @type {'día' | 'semana' | 'mes' | 'año'} qué se ve en Registros (y qué se copia en Copiar detalle) */
   vista: 'día',
-  /** @type {'semana' | 'día'} qué se copia en Configuración */
-  periodo: 'semana',
+  /** @type {'hoy' | 'semana' | 'sin fecha'} qué se ve en Tareas */
+  vistaTareas: 'hoy',
+  /** @type {string | null} el lunes de la semana que se mira en Tareas (null: la de hoy) */
+  lunesTareas: null,
+  /** @type {string | null} la tarea que se está cambiando */
+  tareaAbierta: null,
 };
 
 /** Lee los registros; si están dañados, avisa y devuelve una lista vacía para no romper la app. */
@@ -119,6 +137,41 @@ function habitos() {
   }
 }
 
+/** Las tareas (§19); si están dañadas, avisa y devuelve una lista vacía. */
+function tareas() {
+  try {
+    return almacen.leerTareas();
+  } catch (error) {
+    avisarError(error);
+    return [];
+  }
+}
+
+/**
+ * Qué módulos están prendidos (§19). Si nunca se eligieron, los de por defecto más los que ya tienen
+ * datos (así, al llegar la versión con módulos, nadie pierde de vista lo que venía anotando).
+ */
+function modulos() {
+  try {
+    const guardados = almacen.leerModulos();
+    // Lo que ya se usa decide los módulos que todavía no se eligieron (todos, si nunca se tocó nada).
+    const usados = modulosUsados(
+      { registros: leerRegistros(), objetivos: objetivos(), habitos: habitos(), alimentos: leerAlimentos().length, tareas: tareas().length },
+      OBJETIVOS,
+    );
+    return completarModulos(guardados, usados);
+  } catch (error) {
+    avisarError(error);
+    return completarModulos(null);
+  }
+}
+
+/** Los registros que se ven: los de los módulos prendidos. Apagar un módulo no borra nada. */
+function registrosQueSeVen() {
+  const m = modulos();
+  return leerRegistros().filter((r) => seVeLaClase(m, r.clase));
+}
+
 /** Muestra un error en rojo, sin que se vaya solo. */
 function avisarError(/** @type {unknown} */ error) {
   const mensaje = error instanceof Error ? error.message : String(error);
@@ -159,6 +212,7 @@ function formulariosNuevos() {
   formularioDeporteNuevo();
   formularioTiempoNuevo();
   formularioComidaNuevo();
+  formularioPesoNuevo();
 }
 
 /** Cambia el formulario que se ve. Si se estaba editando algo, se cancela la edición. */
@@ -171,14 +225,237 @@ function alCambiarClase(/** @type {ClaseDeAnotar} */ clase) {
   elegirClase(clase);
 }
 
+// ---------- Módulos (§19) ----------
+
+/**
+ * Anotar según los módulos prendidos: el menú sólo con los suyos, la franja de hábitos y, si no hay
+ * nada para anotar ni hábitos, sin la pestaña Anotar.
+ */
+function aplicarModulos() {
+  const m = modulos();
+  const opciones = opcionesDeAnotar(m);
+  dibujarMenuClase(opciones.map((valor) => ({ valor, nombre: MODULOS.find((x) => x.anotar === valor)?.nombre ?? valor })));
+  if (!opciones.includes(estado.clase)) {
+    estado.clase = /** @type {ClaseDeAnotar | ''} */ (opciones[0] ?? '');
+    if (estado.editandoId) formulariosNuevos();
+  }
+  elegirClase(estado.clase);
+  const hayAnotar = opciones.length > 0 || m.habitos;
+  mostrarBotonAnotar(hayAnotar);
+  mostrarBotonTareas(m.tareas);
+  // Si la pestaña que se ve se apagó, se pasa a otra que esté.
+  const actual = pestanaActual();
+  if ((actual === 'anotar' && !hayAnotar) || (actual === 'tareas' && !m.tareas)) {
+    mostrarPestana(hayAnotar ? 'anotar' : m.tareas ? 'tareas' : 'registros');
+  }
+  redibujarFranja();
+}
+
+/** Prender o apagar un módulo en Qué llevás. */
+function alCambiarModulo(/** @type {string} */ clave, /** @type {boolean} */ prendido) {
+  const { modulos: nuevos, error } = cambiarModulo(modulos(), clave, prendido);
+  if (error) return error;
+  try {
+    almacen.guardarModulos(nuevos);
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+  redibujarModulosEnAjustes();
+  aplicarModulos();
+  refrescar();
+  return '';
+}
+
+/** Los interruptores de Qué llevás y las secciones de los módulos prendidos. */
+function redibujarModulosEnAjustes() {
+  const m = modulos();
+  dibujarInterruptores(MODULOS.map(({ clave, nombre }) => ({ clave, nombre, prendido: m[clave] })), alCambiarModulo);
+  mostrarSeccionesDeModulos(m);
+}
+
+// ---------- Tareas (§19) ----------
+
+/**
+ * "Cuándo" va en el menú como texto: "dia:2026-12-14", "semana:2026-12-14", "sin fecha" u "otro"
+ * (el día del campo de fecha). Esto lo traduce a lo que entiende tareas.js.
+ *
+ * @param {string} valor
+ * @param {string} otroDia
+ * @returns {{cuando: import('./tareas.js').Cuando, fecha: string | null}}
+ */
+function lugarDeTarea(valor, otroDia) {
+  if (valor === 'otro') return { cuando: 'dia', fecha: otroDia };
+  const [cuando, fecha] = valor.split(':');
+  if (cuando === 'dia' || cuando === 'semana') return { cuando, fecha };
+  return { cuando: 'sin fecha', fecha: null };
+}
+
+/** Las opciones de cuándo que valen en cualquier vista. */
+function cuandosComunes(/** @type {string} */ hoy) {
+  return [
+    { valor: `dia:${hoy}`, nombre: 'Hoy' },
+    { valor: `dia:${sumarDias(hoy, 1)}`, nombre: 'Mañana' },
+    { valor: `semana:${lunesDe(hoy)}`, nombre: 'Esta semana' },
+    { valor: 'sin fecha', nombre: 'Sin fecha' },
+  ];
+}
+
+/** El lunes de la semana que se mira en Tareas. */
+const lunesDeTareas = () => estado.lunesTareas ?? lunesDe(hoyLocal());
+
+/**
+ * El menú de cuándo para agregar: por defecto, lo que se está mirando. En Semana, cada día de esa
+ * semana. Se arma al cambiar de vista (no al agregar: si elegiste "Mañana", queda para la siguiente).
+ */
+function dibujarCuandoDeLaVista() {
+  const hoy = hoyLocal();
+  if (estado.vistaTareas === 'semana') {
+    const lunes = lunesDeTareas();
+    const dias = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i));
+    dibujarCuandoTarea(
+      [
+        { valor: `semana:${lunes}`, nombre: 'La semana' },
+        ...dias.map((f) => ({ valor: `dia:${f}`, nombre: f === hoy ? `${diaCorto(f)} (hoy)` : diaCorto(f) })),
+        { valor: 'sin fecha', nombre: 'Sin fecha' },
+      ],
+      `semana:${lunes}`,
+    );
+  } else {
+    dibujarCuandoTarea(cuandosComunes(hoy), estado.vistaTareas === 'hoy' ? `dia:${hoy}` : 'sin fecha');
+  }
+}
+
+/** Vuelve a dibujar la lista de tareas con lo guardado. */
+function redibujarTareas() {
+  const hoy = hoyLocal();
+  const lista = tareas();
+  const lunes = lunesDeTareas();
+  dibujarTareas(
+    {
+      vista: estado.vistaTareas,
+      hoy,
+      lunes,
+      atrasadas: atrasadas(lista, hoy),
+      delDia: tareasDelDia(lista, hoy),
+      deLaSemana: tareasDeLaSemana(lista, estado.vistaTareas === 'semana' ? lunes : hoy),
+      dias: Array.from({ length: 7 }, (_, i) => {
+        const fecha = sumarDias(lunes, i);
+        return { fecha, tareas: tareasDelDia(lista, fecha) };
+      }),
+      bandeja: tareasSinFecha(lista, hoy),
+      abierta: estado.tareaAbierta,
+      opcionesDeCambio: [...cuandosComunes(hoy), { valor: 'otro', nombre: 'Otro día…' }],
+    },
+    {
+      alTildar: (id) => guardarTareas(tildarTarea(tareas(), id, hoyLocal())),
+      alAbrir: (id) => {
+        estado.tareaAbierta = id;
+        redibujarTareas();
+      },
+      alCambiar: alCambiarTarea,
+      alBorrar: alBorrarTarea,
+      alPasarAHoy,
+    },
+  );
+}
+
+/**
+ * Guarda la lista entera de tareas y vuelve a dibujar.
+ *
+ * @param {import('./tareas.js').Tarea[]} lista
+ * @returns {boolean} si se guardó
+ */
+function guardarTareas(lista) {
+  try {
+    almacen.guardarTareas(lista);
+  } catch (error) {
+    avisarError(error);
+    return false;
+  }
+  redibujarTareas();
+  return true;
+}
+
+/** Si una tarea en ese lugar se ve en la vista actual (si no, se avisa dónde quedó). */
+function seVeEnLaVista(/** @type {{cuando: string, fecha: string | null}} */ lugar) {
+  const hoy = hoyLocal();
+  if (estado.vistaTareas === 'sin fecha') return lugar.cuando === 'sin fecha';
+  if (estado.vistaTareas === 'hoy') return (lugar.cuando === 'dia' && lugar.fecha === hoy) || (lugar.cuando === 'semana' && lugar.fecha === lunesDe(hoy));
+  return lugar.fecha !== null && lunesDe(lugar.fecha) === lunesDeTareas();
+}
+
+/** Agregar: Enter o "+". El campo queda vacío y con el foco, listo para la siguiente. */
+function alAgregarTarea(/** @type {SubmitEvent} */ evento) {
+  evento.preventDefault();
+  const { texto, cuando } = leerFormularioTarea();
+  const lugar = lugarDeTarea(cuando, '');
+  const { tareas: nuevas, error } = agregarTarea(tareas(), { texto, ...lugar }, momentoLocal());
+  if (error) return mostrarResultadoTarea(error);
+  if (!guardarTareas(nuevas)) return;
+  mostrarResultadoTarea('');
+  if (!seVeEnLaVista(lugar)) {
+    const donde = lugar.cuando === 'sin fecha' ? 'sin fecha' : lugar.cuando === 'semana' ? `para la semana del ${diaCorto(/** @type {string} */ (lugar.fecha))}` : `para el ${diaCorto(/** @type {string} */ (lugar.fecha))}`;
+    mostrarAviso(`Agregada ${donde}.`);
+  }
+}
+
+/**
+ * Guardar el cambio de una tarea abierta.
+ *
+ * @param {string} id
+ * @param {string} texto
+ * @param {string} cuando
+ * @param {string} otroDia
+ * @returns {string} el error, o ''
+ */
+function alCambiarTarea(id, texto, cuando, otroDia) {
+  const { tareas: nuevas, error } = cambiarTarea(tareas(), id, { texto, ...lugarDeTarea(cuando, otroDia) });
+  if (error) return error;
+  estado.tareaAbierta = null;
+  guardarTareas(nuevas);
+  return '';
+}
+
+/** Borrar una tarea, preguntando antes. */
+function alBorrarTarea(/** @type {string} */ id) {
+  const tarea = tareas().find((t) => t.id === id);
+  if (!tarea || !confirm(`¿Borrar «${tarea.texto}»?`)) return;
+  estado.tareaAbierta = null;
+  guardarTareas(borrarTarea(tareas(), id));
+}
+
+/** "Pasar todas a hoy": las atrasadas pasan al día de hoy. */
+function alPasarAHoy() {
+  const hoy = hoyLocal();
+  const cuantas = atrasadas(tareas(), hoy).length;
+  if (guardarTareas(pasarAHoy(tareas(), hoy))) mostrarAviso(cuantas === 1 ? 'Pasó a hoy.' : `${cuantas} pasaron a hoy.`);
+}
+
+/** Hoy | Semana | Sin fecha. */
+function alCambiarVistaTareas(/** @type {'hoy' | 'semana' | 'sin fecha'} */ vista) {
+  estado.vistaTareas = vista;
+  estado.tareaAbierta = null;
+  dibujarCuandoDeLaVista();
+  redibujarTareas();
+}
+
+/** Las flechas de la semana: −1 la anterior, +1 la siguiente. */
+function alMoverSemana(/** @type {number} */ cuantas) {
+  estado.lunesTareas = sumarDias(lunesDeTareas(), 7 * cuantas);
+  estado.tareaAbierta = null;
+  dibujarCuandoDeLaVista();
+  redibujarTareas();
+}
+
 // ---------- Hábitos (§18) ----------
 
-/** La franja de hábitos arriba de Anotar, con lo hecho en la fecha de arriba. */
+/** La franja de hábitos arriba de Anotar, con lo hecho en la fecha de arriba. Con Hábitos apagado, no aparece. */
 function redibujarFranja() {
   const fecha = leerFecha() || hoyLocal();
   const registros = leerRegistros();
+  const lista = modulos().habitos ? habitos() : [];
   dibujarFranjaHabitos(
-    habitos().map((h) => ({ nombre: h.nombre, hecho: Boolean(buscarHecho(registros, h.nombre, fecha)) })),
+    lista.map((h) => ({ nombre: h.nombre, hecho: Boolean(buscarHecho(registros, h.nombre, fecha)) })),
     alTocarHabito,
   );
 }
@@ -356,6 +633,27 @@ function alGuardarTiempo(/** @type {SubmitEvent} */ evento) {
   const errores = validarTiempo(registro);
   if (errores.length > 0) return mostrarErrores(errores, 'formulario-tiempo');
   if (guardar('tiempo', registro)) formularioTiempoNuevo();
+}
+
+// ---------- Peso (§19) ----------
+
+/** El último peso anotado, para tenerlo a la vista en el formulario. */
+const ultimoPeso = () => pesosAnotados(leerRegistros()).at(-1) ?? null;
+
+/** Deja el formulario de peso listo para anotar uno nuevo. */
+function formularioPesoNuevo() {
+  estado.editandoId = null;
+  dibujarFormularioPeso({ kg: '', ultimo: ultimoPeso(), editando: false });
+}
+
+/** Guardar peso: uno por día; validar y, si no hay errores, agregar o editar. */
+function alGuardarPeso(/** @type {SubmitEvent} */ evento) {
+  evento.preventDefault();
+  // Con coma o con punto decimal: "72,5" y "72.5" son lo mismo (un peso no lleva separador de miles).
+  const registro = { fecha: leerFecha(), datos: { kg: decimalOpcional(leerFormularioPeso().kgTexto) } };
+  const errores = validarPeso(registro, hoyLocal(), leerRegistros(), estado.editandoId);
+  if (errores.length > 0) return mostrarErrores(errores, 'formulario-peso');
+  if (guardar('peso', registro)) formularioPesoNuevo();
 }
 
 // ---------- Comidas ----------
@@ -572,6 +870,9 @@ function alEditar(/** @type {string} */ id) {
   } else if (registro.clase === 'comida') {
     estado.clase = 'comidas';
     dibujarFormularioComida({ ...comidaATexto(datos), alimentos: alimentosParaSugerir(), editando: true }, ayudaComidas);
+  } else if (registro.clase === 'peso') {
+    estado.clase = 'peso';
+    dibujarFormularioPeso({ kg: aTexto(datos.kg), ultimo: ultimoPeso(), editando: true });
   } else {
     estado.clase = 'plata';
     dibujarFormulario({
@@ -606,6 +907,7 @@ function nombreDe(/** @type {import('./tipos.js').Registro} */ registro) {
   if (registro.clase === 'tiempo') return resumenDeTiempo(registro.datos);
   if (registro.clase === 'comida') return resumenDeComida(registro.datos);
   if (registro.clase === 'habito') return `${registro.datos.habito} (hecho)`;
+  if (registro.clase === 'peso') return `peso de ${aTexto(registro.datos.kg)} kg`;
   return registro.datos.detalle || registro.datos.categoria;
 }
 
@@ -623,18 +925,15 @@ function alBorrar(/** @type {string} */ id) {
 
 // ---------- Configuración ----------
 
-/** El período de Copiar detalle: la semana (de lunes a domingo) o el día de la fecha elegida. */
+/** El período de Copiar detalle: el que se está mirando en Registros (§19). */
 function periodoDetalle() {
-  const fecha = leerFechaDetalle() || hoyLocal();
-  if (estado.periodo === 'día') return { desde: fecha, hasta: fecha };
-  const lunes = lunesDe(fecha);
-  return { desde: lunes, hasta: sumarDias(lunes, 6) };
+  return periodoDe(estado.vista, leerFechaRegistros() || hoyLocal());
 }
 
-/** Copiar detalle: copia todo lo del período elegido. */
+/** Copiar detalle: copia todo lo del período que se mira, de los módulos prendidos. */
 async function alCopiar() {
   const { desde, hasta } = periodoDetalle();
-  const texto = textoDeDetalle(leerRegistros(), desde, hasta, momentoLocal());
+  const texto = textoDeDetalle(registrosQueSeVen(), desde, hasta, momentoLocal(), modulos().tareas ? tareas() : []);
   try {
     await navigator.clipboard.writeText(texto);
     mostrarAviso('Copiado.');
@@ -652,6 +951,8 @@ function alDescargar() {
       objetivos: almacen.leerObjetivos(),
       listas: almacen.leerListas(),
       habitos: almacen.leerHabitos(),
+      modulos: almacen.leerModulos(),
+      tareas: almacen.leerTareas(),
     });
     almacen.guardarUltimoRespaldo();
   } catch (error) {
@@ -669,12 +970,14 @@ async function alImportar(/** @type {Event} */ evento) {
   if (!archivo) return;
   try {
     const r = await importarRespaldo(archivo, almacen);
-    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : '', r.objetivos ? 'los objetivos' : '', r.listas ? 'las categorías y los medios' : '', r.habitos ? 'los hábitos' : ''].filter(Boolean);
+    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : '', r.objetivos ? 'los objetivos' : '', r.listas ? 'las categorías y los medios' : '', r.habitos ? 'los hábitos' : '', r.modulos ? 'los módulos' : '', r.tareas > 0 ? `${r.tareas} ${r.tareas === 1 ? 'tarea' : 'tareas'}` : ''].filter(Boolean);
     mostrarAviso(
       `Importado: ${r.agregados} nuevos, ${r.actualizados} actualizados, ${r.sin_cambios} sin cambios` +
         (extras.length > 0 ? `, y ${extras.join(' y ')}.` : '.'),
     );
     formulariosNuevos();
+    aplicarModulos();
+    redibujarModulosEnAjustes();
   } catch (error) {
     avisarError(error);
   }
@@ -743,7 +1046,10 @@ function objetivos() {
 
 /** Vuelve a dibujar Registros (los gráficos y la lista) con los datos guardados. */
 function refrescar() {
-  const registros = leerRegistros();
+  const m = modulos();
+  // Lo de los módulos apagados no se ve (ni se copia), pero sigue guardado.
+  const registros = registrosQueSeVen();
+  const listaDeTareas = m.tareas ? tareas() : [];
   const hoy = hoyLocal();
   const fecha = leerFechaRegistros() || hoy;
   const periodo = periodoDe(estado.vista, fecha);
@@ -762,10 +1068,10 @@ function refrescar() {
   const o = objetivos();
   /** @type {Record<string, number | null>} */
   const metas = {};
-  for (const { clave, por, tipo } of OBJETIVOS) {
+  for (const { clave, por, tipo, sinPeriodo } of OBJETIVOS) {
     // Comidas: el objetivo es por día y se compara con el día o con el promedio por día.
-    // Deporte y tiempo: la semana entera, o el mes llevado a sus días. Plata: el mes.
-    const meta = por === 'semana' ? metaDelPeriodo(o[clave], 'semana', periodoSemanal.dias) : o[clave];
+    // Deporte y tiempo: la semana entera, o el mes llevado a sus días. Plata: el mes. El peso, tal cual.
+    const meta = por === 'semana' && !sinPeriodo ? metaDelPeriodo(o[clave], 'semana', periodoSemanal.dias) : o[clave];
     // Las sesiones se cuentan enteras: 4 corridas por semana son 18 en un mes de 31 días, no 17,7.
     metas[clave] = meta !== null && tipo === 'entero' ? Math.max(Math.round(meta), 1) : meta;
   }
@@ -808,8 +1114,12 @@ function refrescar() {
       periodo: estado.vista === 'mes' ? 'en el mes' : estado.vista === 'año' ? 'promedio por semana en el año' : nombreSemanal,
     },
     anio: datosDelAnio,
+    modulos: m,
+    peso: resumenDePeso(registros, periodo.desde, periodo.hasta, { desde: o.pesoObjetivo, hasta: o.pesoObjetivoHasta, ritmo: o.ritmoPeso }),
+    tareas: resumenDeTareas(listaDeTareas, periodo.desde, periodo.hasta),
   });
   dibujarDetalle(estado.vista, resumen.registros, resumir, acciones);
+  dibujarCopiarDetalle(estado.vista, textoDeDetalle(registros, periodo.desde, periodo.hasta, momentoLocal(), listaDeTareas));
   redibujarFranja();
 }
 
@@ -826,13 +1136,9 @@ function datosConTexto() {
   return { registros: leerRegistros(), guardados: leerGuardados(), alimentos: leerAlimentos() };
 }
 
-/** Vuelve a dibujar lo de adentro de los ajustes (Copiar detalle, tabla, respaldo, acentos). */
+/** Vuelve a dibujar lo de adentro de los ajustes (tabla, respaldo, acentos). */
 function refrescarAjustes() {
-  const { desde, hasta } = periodoDetalle();
   dibujarConfiguracion({
-    desde,
-    hasta,
-    texto: textoDeDetalle(leerRegistros(), desde, hasta, momentoLocal()),
     ultimoRespaldo: almacen.leerUltimoRespaldo(),
     alimentosEnTabla: leerAlimentos().length,
     acentosRotos: repararAcentosEnDatos(datosConTexto()).cambios,
@@ -909,29 +1215,34 @@ function alQuitarHabito(/** @type {string} */ nombre) {
   cambiarHabitos((lista) => ({ habitos: quitarHabito(lista, nombre), error: '' }));
 }
 
-/** Al abrir los ajustes: los objetivos y las listas como están guardados, y lo demás al día. */
+/** Al abrir los ajustes: los módulos, los objetivos y las listas como están guardados, y lo demás al día. */
 function alAbrirAjustes() {
+  redibujarModulosEnAjustes();
   redibujarListas();
   redibujarHabitos();
-  dibujarObjetivos(objetivos());
-  mostrarErroresObjetivos([]);
+  dibujarObjetivos(objetivos(), alCambiarObjetivo);
   refrescarAjustes();
 }
 
-/** Guardar objetivos: leer, validar y guardar; los gráficos se redibujan. */
-function alGuardarObjetivos(/** @type {SubmitEvent} */ evento) {
-  evento.preventDefault();
-  const { objetivos: nuevos, errores } = leerObjetivos(leerFormularioObjetivos());
-  mostrarErroresObjetivos(errores);
-  if (errores.length > 0) return;
+/**
+ * Un objetivo se guarda solo al salir de su campo (§19): se valida y, si está bien, se guarda y los
+ * gráficos se redibujan. Si está mal, no se guarda y el error queda debajo del campo.
+ *
+ * @returns {string} el error, o '' si se guardó
+ */
+function alCambiarObjetivo(/** @type {string} */ clave, /** @type {string} */ texto) {
+  const { valor, error } = leerObjetivo(clave, texto);
+  if (error) return error;
+  const actuales = objetivos();
+  if (actuales[clave] === valor) return '';
   try {
-    almacen.guardarObjetivos(nuevos);
-    dibujarObjetivos(completarObjetivos(nuevos));
-    mostrarAviso('Objetivos guardados.');
-  } catch (error) {
-    avisarError(error);
+    almacen.guardarObjetivos({ ...actuales, [clave]: valor });
+    mostrarAviso('Guardado.');
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
   }
   refrescar();
+  return '';
 }
 
 /**
@@ -951,12 +1262,6 @@ function alArreglarAcentos() {
     avisarError(error);
   }
   refrescar();
-  refrescarAjustes();
-}
-
-/** Semana | Día en Copiar detalle. */
-function alCambiarPeriodo(/** @type {'semana' | 'día'} */ periodo) {
-  estado.periodo = periodo;
   refrescarAjustes();
 }
 
@@ -1000,7 +1305,6 @@ function iniciar() {
   const hoy = hoyLocal();
   ponerFecha(hoy);
   dibujarVistaRegistros(estado.vista, hoy, alCambiarVista);
-  dibujarPeriodoDetalle(estado.periodo, hoy, alCambiarPeriodo);
   conectarMenuClase(alCambiarClase);
   conectarFormularioDeporte();
   for (const donde of /** @type {const} */ (['deporte', 'comidas'])) {
@@ -1010,9 +1314,12 @@ function iniciar() {
       alBorrar: (id) => alBorrarGuardado(donde, id),
     });
   }
-  elegirClase(estado.clase);
   formulariosNuevos();
+  aplicarModulos(); // el menú de Anotar con los módulos prendidos, y el formulario que corresponde
   refrescar();
+  dibujarVistaTareas(estado.vistaTareas, alCambiarVistaTareas);
+  dibujarCuandoDeLaVista();
+  redibujarTareas();
 
   /** @param {string} id @param {string} evento @param {(e: any) => void} accion */
   const conectar = (id, evento, accion) => document.getElementById(id)?.addEventListener(evento, accion);
@@ -1020,7 +1327,11 @@ function iniciar() {
   conectar('formulario-deporte', 'submit', alGuardarDeporte);
   conectar('formulario-tiempo', 'submit', alGuardarTiempo);
   conectar('formulario-comidas', 'submit', alGuardarComida);
-  for (const id of ['boton-cancelar', 'boton-cancelar-deporte', 'boton-cancelar-tiempo', 'boton-cancelar-comidas']) {
+  conectar('formulario-peso', 'submit', alGuardarPeso);
+  conectar('formulario-tarea', 'submit', alAgregarTarea);
+  conectar('semana-anterior', 'click', () => alMoverSemana(-1));
+  conectar('semana-siguiente', 'click', () => alMoverSemana(1));
+  for (const id of ['boton-cancelar', 'boton-cancelar-deporte', 'boton-cancelar-tiempo', 'boton-cancelar-comidas', 'boton-cancelar-peso']) {
     conectar(id, 'click', alCancelar);
   }
   conectar('boton-agregar-ejercicio', 'click', agregarEjercicio);
@@ -1028,8 +1339,6 @@ function iniciar() {
   conectar('boton-agregar-item', 'click', agregarItemComida);
   conectar('dia', 'change', refrescar);
   conectar('fecha-registro', 'change', redibujarFranja);
-  conectar('fecha-detalle', 'change', refrescarAjustes);
-  conectar('formulario-objetivos', 'submit', alGuardarObjetivos);
   conectar('boton-acentos', 'click', alArreglarAcentos);
   conectarAjustes(alAbrirAjustes);
   conectar('boton-copiar', 'click', alCopiar);
@@ -1039,8 +1348,10 @@ function iniciar() {
   conectar('boton-borrar-tabla', 'click', alBorrarTabla);
   for (const boton of document.querySelectorAll('[data-ir]')) {
     boton.addEventListener('click', () => {
-      mostrarPestana(/** @type {'anotar' | 'registros'} */ (/** @type {HTMLElement} */ (boton).dataset.ir));
-      refrescar();
+      const destino = /** @type {'anotar' | 'tareas' | 'registros'} */ (/** @type {HTMLElement} */ (boton).dataset.ir);
+      mostrarPestana(destino);
+      if (destino === 'tareas') redibujarTareas();
+      else refrescar();
     });
   }
 

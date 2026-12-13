@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OBJETIVOS, completarObjetivos, leerObjetivos, metaDelPeriodo } from '../js/objetivos.js';
+import { leerObjetivo, OBJETIVOS, completarObjetivos, leerObjetivos, metaDelPeriodo } from '../js/objetivos.js';
 
 test('completarObjetivos: sin nada guardado, todos vacíos', () => {
   const o = completarObjetivos(null);
@@ -55,4 +55,18 @@ test('días entrenados y km del año: límites', () => {
   // Una semana tiene 7 días; los días son enteros.
   assert.deepEqual(leerObjetivos({ diasEntrenados: '8', kmAnio: '0' }).errores.map((e) => e.campo).sort(), ['diasEntrenados', 'kmAnio']);
   assert.equal(leerObjetivos({ diasEntrenados: '4,5' }).errores[0].campo, 'diasEntrenados');
+});
+
+test('leerObjetivo: un campo por vez (se guarda solo al salir de él)', () => {
+  assert.deepEqual(leerObjetivo('corridas', ' 4 '), { valor: 4, error: '' });
+  assert.deepEqual(leerObjetivo('kmAnio', '600'), { valor: 600, error: '' });
+  assert.deepEqual(leerObjetivo('topeEgresos', '250.000'), { valor: 250000, error: '' });
+  assert.deepEqual(leerObjetivo('kcal', ''), { valor: null, error: '' });
+  assert.equal(leerObjetivo('diasEntrenados', '8').error, 'Días entrenados: puede ser 7 como mucho, o dejalo vacío.');
+  assert.equal(leerObjetivo('diasEntrenados', 'cuatro').error, 'Días entrenados: escribí un número entero, como 4, o dejalo vacío.');
+  // El peso (§19): decimales con coma, y el ritmo con su tope.
+  assert.deepEqual(leerObjetivo('pesoObjetivo', '82,5'), { valor: 82.5, error: '' });
+  assert.deepEqual(leerObjetivo('ritmoPeso', '0,25'), { valor: 0.25, error: '' });
+  assert.equal(leerObjetivo('ritmoPeso', '5').error, 'Ritmo por semana: puede ser 2 como mucho, o dejalo vacío.');
+  assert.equal(leerObjetivo('inventado', '3').error, 'Ese objetivo no existe.');
 });

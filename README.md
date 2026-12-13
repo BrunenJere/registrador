@@ -17,6 +17,8 @@ revisó conmigo antes de pasar a la siguiente.
 - Se instala en Android desde Chrome ("Agregar a la pantalla principal") y abre sin conexión.
 - Los datos quedan en el celular (localStorage). No hay servidor, cuenta ni base de datos, y no
   se envía nada a ningún lado.
+- Cada uno elige qué lleva (plata, deporte, comidas, peso, tiempo, hábitos, tareas): lo que se apaga desaparece
+  de la pantalla, pero lo anotado no se borra.
 - Las categorías de ingresos y egresos y los medios de pago se agregan y se quitan desde los
   ajustes. Quitar una no cambia lo ya anotado.
 - Muestra gráficos del día, la semana, el mes o el año (comidas, deporte, plata y tiempo) contra
@@ -24,7 +26,12 @@ revisó conmigo antes de pasar a la siguiente.
   entrenados por semana en promedio y km acumulados, con por dónde habría que ir a la fecha.
 - Tiene un seguidor de hábitos: cada uno arma su lista con una meta de días por semana y los
   marca como hechos con un toque.
-- Copia el detalle de una semana o de un día como texto (la plata, en filas CSV), y permite
+- Lleva el peso (uno por día) contra un objetivo, que puede ser un número o un rango, y un ritmo
+  por semana: muestra si se va arriba o abajo de lo esperado y la línea del mes o del año.
+- Organiza tareas para un día, para la semana o sin fecha. Lo que no se hizo queda en
+  "Atrasadas" hasta que se decide qué hacer con eso.
+- Copia el detalle de lo que se está mirando (un día, una semana, un mes o un año) como texto (la
+  plata, en filas CSV), y permite
   descargar e importar un respaldo en JSON.
 - No usa IA: todo funciona con reglas propias, para que ande sin internet.
 
@@ -39,6 +46,9 @@ revisó conmigo antes de pasar a la siguiente.
 | Guardados | Sesiones y comidas que completan el formulario | Hecha |
 | Registros | Gráficos del día, la semana, el mes o el año contra objetivos propios | Hecha |
 | Hábitos | Una lista propia, con meta de días por semana, hecho o no hecho | Hecha |
+| Peso | Uno por día, con objetivo, ritmo por semana y su línea | Hecha |
+| Tareas | Para hoy, la semana o sin fecha, con las atrasadas aparte | Hecha |
+| Módulos | Prender o apagar cada parte desde los ajustes | Hecha |
 | Respaldo | Descargar e importar todo en un archivo | Hecha |
 | Texto libre y voz | Escribir o dictar una frase y que la app la entienda | Postergado |
 

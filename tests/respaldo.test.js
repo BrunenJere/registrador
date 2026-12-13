@@ -47,12 +47,12 @@ test('armarRespaldo y leerRespaldo van y vuelven sin perder nada', () => {
   assert.equal(contenido.app, 'registrador');
   assert.equal(contenido.version, 2);
   assert.equal(contenido.fecha, MOMENTO);
-  assert.deepEqual(leerRespaldo(texto), { registros, guardados: [GUARDADO], alimentos: [ALIMENTO], objetivos: null, listas: null, habitos: [] });
+  assert.deepEqual(leerRespaldo(texto), { registros, guardados: [GUARDADO], alimentos: [ALIMENTO], objetivos: null, listas: null, habitos: [], modulos: null, tareas: [] });
 });
 
 test('un respaldo de la versión 1 se sigue leyendo: sin guardados y sin tabla', () => {
   const texto = JSON.stringify({ app: 'registrador', version: 1, fecha: MOMENTO, registros: [registro('a')] });
-  assert.deepEqual(leerRespaldo(texto), { registros: [registro('a')], guardados: [], alimentos: null, objetivos: null, listas: null, habitos: [] });
+  assert.deepEqual(leerRespaldo(texto), { registros: [registro('a')], guardados: [], alimentos: null, objetivos: null, listas: null, habitos: [], modulos: null, tareas: [] });
 });
 
 test('nombreDelRespaldo lleva la fecha', () => {
@@ -135,8 +135,8 @@ test('importar el mismo respaldo dos veces no duplica nada', async () => {
   const almacen = crearAlmacen(storage);
   const archivo = new Blob([armarRespaldo([registro('a'), registro('b')], MOMENTO)]);
 
-  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 2, actualizados: 0, sin_cambios: 0, guardados: 0, tabla: false, objetivos: false, listas: false, habitos: false });
-  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 0, actualizados: 0, sin_cambios: 2, guardados: 0, tabla: false, objetivos: false, listas: false, habitos: false });
+  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 2, actualizados: 0, sin_cambios: 0, guardados: 0, tabla: false, objetivos: false, listas: false, habitos: false, modulos: false, tareas: 0 });
+  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 0, actualizados: 0, sin_cambios: 2, guardados: 0, tabla: false, objetivos: false, listas: false, habitos: false, modulos: false, tareas: 0 });
   assert.equal(almacen.leerTodos().length, 2);
 });
 
@@ -208,4 +208,31 @@ test('los hábitos viajan en el respaldo y se toman sólo si en el celular no ha
 test('un respaldo con hábitos mal escritos se importa igual, sin esos hábitos', () => {
   const texto = JSON.stringify({ app: 'registrador', version: 2, registros: [], habitos: [{ nombre: 'Leer', meta: 9 }, { nombre: 'Correr', meta: 3 }, 'x'] });
   assert.deepEqual(leerRespaldo(texto).habitos, [{ nombre: 'Correr', meta: 3 }]);
+});
+
+test('los módulos viajan en el respaldo y se toman sólo si en el celular nunca se eligieron', async () => {
+  const archivo = new Blob([armarRespaldo([], MOMENTO, { modulos: { plata: true, tiempo: false, comidas: true } })]);
+  const vacio = crearAlmacen(storageFalso());
+  assert.equal((await importarRespaldo(archivo, vacio)).modulos, true);
+  // Se guardan completos: lo que no venía toma el valor por defecto.
+  assert.deepEqual(vacio.leerModulos(), { plata: true, deporte: true, comidas: true, peso: false, tiempo: false, habitos: true, tareas: true });
+
+  const propio = crearAlmacen(storageFalso());
+  propio.guardarModulos({ plata: false, deporte: true, comidas: false, tiempo: false, habitos: true });
+  assert.equal((await importarRespaldo(archivo, propio)).modulos, false);
+  assert.equal(propio.leerModulos()?.plata, false);
+});
+
+test('las tareas viajan en el respaldo y se unen por id', async () => {
+  const tarea = { id: 't1', texto: 'Llamar al contador', cuando: 'dia', fecha: '2026-12-14', hecha: null, creada: MOMENTO };
+  const otra = { id: 't2', texto: 'Ordenar el placard', cuando: 'sin fecha', fecha: null, hecha: null, creada: MOMENTO };
+  const archivo = new Blob([armarRespaldo([], MOMENTO, { tareas: [tarea, otra] })]);
+  const almacen = crearAlmacen(storageFalso());
+  // En el celular, t1 ya estaba y se tildó después del respaldo: queda como está.
+  almacen.guardarTareas([{ ...tarea, hecha: '2026-12-14' }]);
+  assert.equal((await importarRespaldo(archivo, almacen)).tareas, 1);
+  assert.deepEqual(almacen.leerTareas().map((t) => [t.id, t.hecha]), [['t1', '2026-12-14'], ['t2', null]]);
+  assert.equal((await importarRespaldo(archivo, almacen)).tareas, 0); // no duplica
+  // Un respaldo sin tareas (anterior a §19) se importa igual.
+  assert.deepEqual(leerRespaldo(JSON.stringify({ app: 'registrador', version: 2, registros: [] })).tareas, []);
 });

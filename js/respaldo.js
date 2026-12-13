@@ -3,6 +3,8 @@
 import { completarListas } from './categorias.js';
 import { momentoLocal } from './fechas.js';
 import { completarHabitos } from './habitos.js';
+import { completarModulos } from './modulos.js';
+import { completarTareas } from './tareas.js';
 import { leerTextoDeArchivo } from './textos.js';
 
 // El respaldo es un archivo JSON con todos los registros, los guardados y la tabla de alimentos.
@@ -13,7 +15,7 @@ import { leerTextoDeArchivo } from './textos.js';
 // (sólo registros) se sigue pudiendo importar. Desde el 07/12/2026 lleva también los objetivos;
 // es un campo opcional, así que sigue siendo la versión 2 (una app vieja lo ignora). Lo mismo con
 // las categorías y los medios, desde el mismo día, y con la lista de hábitos, desde el 13/12/2026
-// (los días hechos son registros, así que ya venían).
+// (los días hechos son registros, así que ya venían), y con los módulos prendidos y las tareas (§19).
 //
 // Casi todo acá es puro (recibe datos, devuelve datos) y tiene pruebas. Lo único que necesita
 // el navegador es descargarRespaldo, que hace la descarga.
@@ -28,6 +30,8 @@ const VERSION = 2;
  * @property {Record<string, unknown> | null} [objetivos]
  * @property {Record<string, unknown> | null} [listas] las categorías y los medios
  * @property {import('./habitos.js').Habito[]} [habitos] la lista de hábitos
+ * @property {Record<string, unknown> | null} [modulos] qué módulos están prendidos
+ * @property {import('./tareas.js').Tarea[]} [tareas]
  */
 
 /**
@@ -38,8 +42,8 @@ const VERSION = 2;
  * @param {Extras} [extras]
  * @returns {string} el JSON, con sangría para que se pueda leer si se abre el archivo
  */
-export function armarRespaldo(registros, momento, { guardados = [], alimentos = [], objetivos = null, listas = null, habitos = [] } = {}) {
-  return JSON.stringify({ app: APP, version: VERSION, fecha: momento, registros, guardados, alimentos, objetivos, listas, habitos }, null, 2);
+export function armarRespaldo(registros, momento, { guardados = [], alimentos = [], objetivos = null, listas = null, habitos = [], modulos = null, tareas = [] } = {}) {
+  return JSON.stringify({ app: APP, version: VERSION, fecha: momento, registros, guardados, alimentos, objetivos, listas, habitos, modulos, tareas }, null, 2);
 }
 
 /**
@@ -56,7 +60,7 @@ export function nombreDelRespaldo(momento) {
  * trae sólo registros: los guardados vienen vacíos y los alimentos, null (no trae tabla).
  *
  * @param {string} texto
- * @returns {{registros: import('./tipos.js').Registro[], guardados: import('./tipos.js').Guardado[], alimentos: import('./tipos.js').Alimento[] | null, objetivos: Record<string, unknown> | null, listas: Record<string, unknown> | null, habitos: import('./habitos.js').Habito[]}}
+ * @returns {{registros: import('./tipos.js').Registro[], guardados: import('./tipos.js').Guardado[], alimentos: import('./tipos.js').Alimento[] | null, objetivos: Record<string, unknown> | null, listas: Record<string, unknown> | null, habitos: import('./habitos.js').Habito[], modulos: Record<string, unknown> | null, tareas: import('./tareas.js').Tarea[]}}
  */
 export function leerRespaldo(texto) {
   let respaldo;
@@ -104,16 +108,19 @@ export function leerRespaldo(texto) {
   // Los hábitos son opcionales: un respaldo anterior al 13/12/2026 no los trae (queda []). Lo que
   // venga mal se deja afuera, no frena la importación.
   const habitos = completarHabitos(respaldo.habitos);
-  return { registros: respaldo.registros, guardados, alimentos, objetivos: objeto(respaldo.objetivos), listas: objeto(respaldo.listas), habitos };
+  // Las tareas, igual: opcionales, y lo que venga mal se deja afuera.
+  const tareas = completarTareas(respaldo.tareas);
+  return { registros: respaldo.registros, guardados, alimentos, objetivos: objeto(respaldo.objetivos), listas: objeto(respaldo.listas), habitos, modulos: objeto(respaldo.modulos), tareas };
 }
 
 /**
  * Une los guardados actuales con los de un respaldo, por id: agrega los que faltan y deja los
- * que ya están como están. No cambia las listas que recibe.
+ * que ya están como están. No cambia las listas que recibe. Sirve igual para las tareas.
  *
- * @param {import('./tipos.js').Guardado[]} actuales
- * @param {import('./tipos.js').Guardado[]} delRespaldo
- * @returns {{guardados: import('./tipos.js').Guardado[], agregados: number}}
+ * @template {{id: string}} T
+ * @param {T[]} actuales
+ * @param {T[]} delRespaldo
+ * @returns {{guardados: T[], agregados: number}}
  */
 export function unirGuardados(actuales, delRespaldo) {
   const ids = new Set(actuales.map((g) => g.id));
@@ -163,7 +170,7 @@ export function unirRegistros(actuales, delRespaldo) {
  *
  * @param {Blob} archivo el archivo elegido (File es un tipo de Blob)
  * @param {ReturnType<typeof import('./almacen.js').crearAlmacen>} almacen
- * @returns {Promise<{agregados: number, actualizados: number, sin_cambios: number, guardados: number, tabla: boolean, objetivos: boolean, listas: boolean, habitos: boolean}>}
+ * @returns {Promise<{agregados: number, actualizados: number, sin_cambios: number, guardados: number, tabla: boolean, objetivos: boolean, listas: boolean, habitos: boolean, modulos: boolean, tareas: number}>}
  */
 export async function importarRespaldo(archivo, almacen) {
   const respaldo = leerRespaldo(leerTextoDeArchivo(new Uint8Array(await archivo.arrayBuffer())));
@@ -184,7 +191,14 @@ export async function importarRespaldo(archivo, almacen) {
   // Y con los hábitos: se toman si en el celular no hay ninguno.
   const habitos = respaldo.habitos.length > 0 && almacen.leerHabitos().length === 0;
   if (habitos) almacen.guardarHabitos(respaldo.habitos);
-  return { agregados, actualizados, sin_cambios, guardados: unidos.agregados, tabla, objetivos, listas, habitos };
+  // Y con los módulos: se toman si en el celular nunca se eligieron.
+  const modulos = respaldo.modulos !== null && almacen.leerModulos() === null;
+  if (modulos) almacen.guardarModulos(completarModulos(respaldo.modulos));
+  // Las tareas se unen por id, como los guardados: se suman las que faltan y las que ya están
+  // quedan como están en el celular (pueden estar tildadas o movidas después del respaldo).
+  const tareasUnidas = unirGuardados(almacen.leerTareas(), respaldo.tareas);
+  if (tareasUnidas.agregados > 0) almacen.guardarTareas(tareasUnidas.guardados);
+  return { agregados, actualizados, sin_cambios, guardados: unidos.agregados, tabla, objetivos, listas, habitos, modulos, tareas: tareasUnidas.agregados };
 }
 
 /**

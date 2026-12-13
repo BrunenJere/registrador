@@ -48,18 +48,25 @@
  */
 
 /**
+ * Un peso (§19). Uno por día.
+ *
+ * @typedef {object} DatosPeso
+ * @property {number} kg  de 20 a 400, con dos decimales como mucho
+ */
+
+/**
  * Un registro guardado. Lo que cambia según la clase está en `datos`.
  *
  * @typedef {object} Registro
  * @property {string} id
  * @property {number} version
- * @property {string} clase        "finanza", "ejercicio", "tiempo", "comida" o "habito"
+ * @property {string} clase        "finanza", "ejercicio", "tiempo", "comida", "habito" o "peso"
  * @property {string} fecha        día al que corresponde, "aaaa-mm-dd"
  * @property {string} creado       momento local con zona, "aaaa-mm-ddThh:mm:ss-03:00"
  * @property {string} actualizado  ídem, última edición
  * @property {string} texto        la frase original (vacía en la fase 1)
  * @property {any} datos  DatosFinanza si la clase es "finanza", DatosEjercicio si es "ejercicio",
- *   DatosHabito si es "habito"
+ *   DatosHabito si es "habito", DatosPeso si es "peso"
  * @property {string | null} exportado       momento en que se copió para Claude
  * @property {string | null} exportado_como  la línea que hoy está cargada en la bóveda
  * @property {boolean} anulado

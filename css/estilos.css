@@ -752,6 +752,34 @@ summary {
   font-size: 10px;
 }
 
+/* La línea del peso (§19). */
+.linea-peso {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.peso-linea {
+  fill: none;
+  stroke: var(--principal);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.peso-punto {
+  fill: var(--principal);
+  stroke: var(--superficie);
+  stroke-width: 1.5;
+}
+
+.peso-esperado {
+  fill: none;
+  stroke: var(--texto-suave);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
 /* Cifras grandes: ingresos y egresos. */
 .cifras {
   display: grid;
@@ -909,6 +937,35 @@ summary {
   margin-top: 10px;
 }
 
+/* Qué llevás (§19): arriba de todo, los interruptores de los módulos. */
+.que-llevas h3 {
+  margin: 8px 0 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+
+.interruptores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Dentro de cada módulo, las listas van después de los objetivos con un poco de aire. */
+.objetivos-modulo + #listas-editables,
+.objetivos-modulo + .grupo-objetivos {
+  margin-top: 14px;
+}
+
+/* Copiar detalle, abajo de Registros (§19). */
+.copiar-detalle {
+  margin: 16px 0 8px;
+}
+
+.copiar-detalle .boton-secundario {
+  width: 100%;
+}
+
 .ver-texto {
   margin: 8px 0 0;
 }
@@ -1008,14 +1065,16 @@ summary {
   border-radius: 50%;
 }
 
-.habito[aria-pressed='true'] {
+.habito[aria-pressed='true'],
+.habito[aria-checked='true'] {
   color: var(--principal-texto);
   background: var(--principal);
   border-color: var(--principal);
   font-weight: 600;
 }
 
-.habito[aria-pressed='true'] .tilde {
+.habito[aria-pressed='true'] .tilde,
+.habito[aria-checked='true'] .tilde {
   color: var(--principal);
   background: var(--principal-texto);
   border-color: var(--principal-texto);
@@ -1223,4 +1282,179 @@ pre {
 .pestanas button[aria-current='page'] {
   color: var(--principal);
   box-shadow: inset 0 3px 0 var(--principal);
+}
+
+/* ---------- Tareas (§19) ---------- */
+
+#opciones-tareas {
+  margin-bottom: 10px;
+}
+
+.navegar-semana {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 10px;
+  color: var(--texto-suave);
+  font-size: 0.92rem;
+}
+
+.navegar-semana[hidden] {
+  display: none;
+}
+
+.flecha {
+  min-height: 44px;
+  font: inherit;
+  font-size: 1.4rem;
+  color: var(--principal);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.nueva-tarea {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 48px;
+  gap: 6px;
+  align-items: center;
+}
+
+.nueva-tarea select {
+  width: auto;
+  max-width: 9.5em;
+  padding: 12px 8px;
+  font-size: 0.92rem;
+}
+
+.nueva-tarea button {
+  min-height: 48px;
+  padding: 0;
+  font-size: 1.5rem;
+  border-radius: var(--radio);
+}
+
+.grupo-tareas {
+  margin-top: 16px;
+}
+
+.grupo-tareas-titulo {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.grupo-tareas-titulo h2 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+
+.grupo-tareas.es-hoy .grupo-tareas-titulo h2,
+.grupo-tareas.atrasadas .grupo-tareas-titulo h2 {
+  color: var(--texto);
+}
+
+.grupo-tareas.dia-vacio {
+  margin-top: 10px;
+}
+
+.grupo-tareas.dia-vacio h2 {
+  font-weight: 400;
+}
+
+.grupo-tareas.dia-vacio.es-hoy h2 {
+  font-weight: 600;
+}
+
+.grupo-tareas .ayuda {
+  margin: 0 0 0 2px;
+}
+
+.boton-texto {
+  padding: 6px 0;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--principal);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.tareas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--superficie);
+  border-radius: var(--radio);
+}
+
+.tarea + .tarea {
+  border-top: 1px solid var(--borde);
+}
+
+.fila-tarea {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 48px;
+  padding-right: 12px;
+}
+
+.tilde-tarea {
+  justify-self: center;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--principal-texto);
+  background: transparent;
+  border: 1.5px solid var(--texto-suave);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.tilde-tarea[aria-checked='true'] {
+  background: var(--principal);
+  border-color: var(--principal);
+}
+
+.texto-tarea {
+  padding: 12px 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.tarea.hecha .texto-tarea {
+  color: var(--texto-suave);
+  text-decoration: line-through;
+}
+
+.cuando-tarea {
+  color: var(--egreso);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.cambio-tarea {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px 44px;
+}
+
+.cambio-tarea .error:empty {
+  display: none;
 }

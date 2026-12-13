@@ -3,6 +3,9 @@
 import { leerDecimal } from './alimentos.js';
 import { leerEntero, leerMonto } from './numeros.js';
 
+/** Para decir el máximo en el mensaje de error: 1e10 → "10.000.000.000", 2 → "2". */
+const NUMERO_LEGIBLE = new Intl.NumberFormat('es-AR');
+
 // Objetivos que se cambian desde el menú de ajustes (pedido del usuario, 07/12/2026). Los gráficos
 // de Registros muestran cuánto se avanzó contra cada uno.
 //
@@ -19,12 +22,13 @@ import { leerEntero, leerMonto } from './numeros.js';
 /**
  * @typedef {object} DefinicionDeObjetivo
  * @property {string} clave
- * @property {'comidas' | 'deporte' | 'tiempo' | 'plata'} grupo
+ * @property {'comidas' | 'deporte' | 'tiempo' | 'plata' | 'peso'} grupo el módulo al que pertenece
  * @property {string} etiqueta
  * @property {string} unidad      "kcal", "g", "km", "h", "$", "días" o "" (sesiones)
  * @property {'día' | 'semana' | 'mes' | 'año'} por
  * @property {'entero' | 'decimal' | 'monto'} tipo cómo se lee lo escrito
  * @property {number} maximo      para no aceptar un número escrito de más
+ * @property {boolean} [sinPeriodo] no se lleva a ningún período (el peso objetivo y el ritmo, §19)
  */
 
 /** @type {readonly DefinicionDeObjetivo[]} */
@@ -42,6 +46,10 @@ export const OBJETIVOS = Object.freeze([
   { clave: 'kmAnio', grupo: 'deporte', etiqueta: 'Km corriendo en el año', unidad: 'km', por: 'año', tipo: 'decimal', maximo: 10000 },
   { clave: 'horasTiempo', grupo: 'tiempo', etiqueta: 'Horas anotadas en Tiempo', unidad: 'h', por: 'semana', tipo: 'decimal', maximo: 112 },
   { clave: 'topeEgresos', grupo: 'plata', etiqueta: 'Tope de egresos', unidad: '$', por: 'mes', tipo: 'monto', maximo: 1e10 },
+  // El peso (§19): un número o un rango, y el ritmo para llegar (bajando o subiendo, según dónde se arranque).
+  { clave: 'pesoObjetivo', grupo: 'peso', etiqueta: 'Peso objetivo', unidad: 'kg', por: 'día', tipo: 'decimal', maximo: 400, sinPeriodo: true },
+  { clave: 'pesoObjetivoHasta', grupo: 'peso', etiqueta: 'Hasta (si es un rango)', unidad: 'kg', por: 'día', tipo: 'decimal', maximo: 400, sinPeriodo: true },
+  { clave: 'ritmoPeso', grupo: 'peso', etiqueta: 'Ritmo por semana', unidad: 'kg', por: 'semana', tipo: 'decimal', maximo: 2, sinPeriodo: true },
 ]);
 
 /** @typedef {Record<string, number | null>} Objetivos clave → valor, o null si no hay objetivo */
@@ -65,6 +73,31 @@ export function completarObjetivos(guardados) {
 }
 
 /**
+ * Lee lo escrito en un campo de objetivo. Vacío es "sin objetivo" (null). Desde §19 cada campo se
+ * guarda solo al salir de él, así que se lee de a uno.
+ *
+ * @param {string} clave
+ * @param {string} texto
+ * @returns {{valor: number | null, error: string}}
+ */
+export function leerObjetivo(clave, texto) {
+  const definicion = OBJETIVOS.find((o) => o.clave === clave);
+  if (!definicion) return { valor: null, error: 'Ese objetivo no existe.' };
+  const { etiqueta, tipo, maximo } = definicion;
+  const limpio = texto.trim();
+  if (limpio === '') return { valor: null, error: '' };
+  const valor = tipo === 'entero' ? leerEntero(limpio) : tipo === 'monto' ? leerMonto(limpio) : leerDecimal(limpio);
+  if (valor !== null && valor > maximo) {
+    return { valor: null, error: `${etiqueta}: puede ser ${NUMERO_LEGIBLE.format(maximo)} como mucho, o dejalo vacío.` };
+  }
+  if (valor === null || valor <= 0) {
+    const ejemplo = tipo === 'entero' ? 'un número entero, como 4' : tipo === 'monto' ? 'un monto, como 250.000' : 'un número, como 120 o 2,5';
+    return { valor: null, error: `${etiqueta}: escribí ${ejemplo}, o dejalo vacío.` };
+  }
+  return { valor, error: '' };
+}
+
+/**
  * Lee lo escrito en el formulario de objetivos. Un campo vacío es "sin objetivo".
  *
  * @param {Record<string, string>} textos clave → lo escrito
@@ -74,19 +107,10 @@ export function leerObjetivos(textos) {
   /** @type {Objetivos} */
   const objetivos = {};
   const errores = [];
-  for (const { clave, etiqueta, tipo, maximo } of OBJETIVOS) {
-    const texto = (textos[clave] ?? '').trim();
-    if (texto === '') {
-      objetivos[clave] = null;
-      continue;
-    }
-    const valor = tipo === 'entero' ? leerEntero(texto) : tipo === 'monto' ? leerMonto(texto) : leerDecimal(texto);
-    if (valor === null || valor <= 0 || valor > maximo) {
-      const ejemplo = tipo === 'entero' ? 'un número entero, como 4' : tipo === 'monto' ? 'un monto, como 250.000' : 'un número, como 120 o 2,5';
-      errores.push({ campo: clave, mensaje: `${etiqueta}: escribí ${ejemplo}, o dejalo vacío.` });
-      continue;
-    }
-    objetivos[clave] = valor;
+  for (const { clave } of OBJETIVOS) {
+    const { valor, error } = leerObjetivo(clave, textos[clave] ?? '');
+    if (error) errores.push({ campo: clave, mensaje: error });
+    else objetivos[clave] = valor;
   }
   return { objetivos, errores };
 }

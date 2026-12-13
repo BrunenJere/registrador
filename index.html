@@ -12,7 +12,7 @@
     <script type="module" src="js/app.js"></script>
   </head>
   <body>
-    <!-- Barra de arriba: el nombre y el botón de ajustes (objetivos, copiar detalle, tabla y respaldo). -->
+    <!-- Barra de arriba: el nombre y el botón de ajustes (qué se lleva, lo de cada módulo y el respaldo). -->
     <header class="barra-superior">
       <span class="marca">Registrador</span>
       <button type="button" class="boton-ajustes" id="boton-ajustes" aria-label="Ajustes" aria-haspopup="dialog" aria-controls="ajustes">
@@ -45,6 +45,8 @@
           <input id="fecha-registro" class="fecha-chip" type="date" />
         </div>
         <p class="error" id="error-fecha"></p>
+        <!-- Sólo si no hay ningún módulo para anotar prendido (§19). -->
+        <p class="vacio" id="nada-para-anotar" hidden>No hay nada para anotar: prendé un módulo en los ajustes.</p>
 
         <!-- Hábitos de la fecha de arriba: un toque marca hecho o no hecho. Sólo aparece si hay hábitos. -->
         <div id="franja-habitos" class="franja-habitos" role="group" aria-label="Hábitos del día" hidden></div>
@@ -195,6 +197,43 @@
             <button type="button" class="boton-secundario" id="boton-cancelar-comidas" hidden>Cancelar</button>
           </div>
         </form>
+
+        <!-- ============ Formulario de peso (§19): uno por día ============ -->
+        <form id="formulario-peso" novalidate autocomplete="off" hidden>
+          <div class="campo">
+            <label for="kg-peso">Kg</label>
+            <input id="kg-peso" type="text" inputmode="decimal" placeholder="72,5" />
+            <p class="error" data-error="kg"></p>
+            <p class="ayuda" id="ultimo-peso"></p>
+          </div>
+
+          <div class="acciones">
+            <button type="submit" class="boton-principal" id="boton-guardar-peso">Guardar</button>
+            <button type="button" class="boton-secundario" id="boton-cancelar-peso" hidden>Cancelar</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ============ Tareas (§19): para organizar el día ============ -->
+      <section id="pestana-tareas" class="pestana" data-pestana="tareas" hidden>
+        <div class="opciones segmentado" id="opciones-tareas" role="radiogroup" aria-label="Ver"></div>
+        <div class="navegar-semana" id="navegar-semana" hidden>
+          <button type="button" class="flecha" id="semana-anterior" aria-label="Semana anterior">‹</button>
+          <span id="nombre-semana"></span>
+          <button type="button" class="flecha" id="semana-siguiente" aria-label="Semana siguiente">›</button>
+        </div>
+
+        <!-- Agregar: el texto y cuándo. Enter guarda y deja el campo listo para la siguiente. -->
+        <form id="formulario-tarea" class="nueva-tarea" novalidate autocomplete="off">
+          <label class="oculto" for="texto-tarea">Nueva tarea</label>
+          <input id="texto-tarea" type="text" maxlength="120" placeholder="Nueva tarea…" enterkeyhint="done" />
+          <label class="oculto" for="cuando-tarea">Cuándo</label>
+          <select id="cuando-tarea"></select>
+          <button type="submit" class="boton-principal" aria-label="Agregar la tarea">+</button>
+        </form>
+        <p class="error" id="error-tarea"></p>
+
+        <div id="lista-tareas"></div>
       </section>
 
       <!-- ============ Registros: gráficos y la lista ============ -->
@@ -212,6 +251,15 @@
           <summary id="titulo-detalle">Registros</summary>
           <div id="lista-registros"></div>
         </details>
+
+        <!-- Copiar detalle (§19): copia lo que se está mirando (el día, la semana, el mes o el año). -->
+        <div class="copiar-detalle">
+          <button type="button" class="boton-secundario" id="boton-copiar">Copiar detalle</button>
+          <details class="ver-texto">
+            <summary>Ver el texto</summary>
+            <pre id="texto-detalle"></pre>
+          </details>
+        </div>
       </section>
     </main>
 
@@ -222,51 +270,31 @@
         <button type="button" class="cerrar" id="cerrar-ajustes" aria-label="Cerrar">✕</button>
       </div>
 
-      <details class="seccion-ajustes" open>
-        <summary>Objetivos</summary>
-        <form id="formulario-objetivos" novalidate autocomplete="off">
-          <div id="campos-objetivos"></div>
-          <p class="ayuda">Vacío = sin objetivo. Se guardan sólo en este celular (y en el respaldo).</p>
-          <div class="acciones">
-            <button type="submit" class="boton-principal">Guardar objetivos</button>
-          </div>
-        </form>
-      </details>
+      <!-- Qué lleva cada uno (§19): apagar un módulo lo esconde, no borra nada. -->
+      <section class="seccion-ajustes que-llevas" aria-labelledby="titulo-que-llevas">
+        <h3 id="titulo-que-llevas">Qué llevás</h3>
+        <div id="interruptores-modulos" class="interruptores"></div>
+        <p class="error" id="error-modulos"></p>
+      </section>
 
-      <details class="seccion-ajustes">
-        <summary>Hábitos</summary>
-        <div id="habitos-editables"></div>
-        <p class="ayuda">
-          La meta son los días por semana, de 1 a 7. Se marcan arriba de Anotar. Quitar un hábito no borra los días
-          ya marcados.
-        </p>
-      </details>
-
-      <details class="seccion-ajustes">
-        <summary>Categorías y medios</summary>
+      <!-- Cada módulo junta todo lo suyo. Sólo se ven los prendidos. Los objetivos se guardan solos. -->
+      <details class="seccion-ajustes" data-modulo="plata">
+        <summary>Plata</summary>
+        <div class="objetivos-modulo" data-grupo="plata"></div>
         <div id="listas-editables"></div>
-        <p class="ayuda">Quitar una no cambia lo que ya anotaste.</p>
       </details>
 
-      <details class="seccion-ajustes">
-        <summary>Copiar detalle</summary>
-        <div class="fila-superior">
-          <div class="opciones segmentado" id="opciones-periodo" role="radiogroup" aria-label="Período"></div>
-          <input id="fecha-detalle" type="date" aria-label="Fecha" />
-        </div>
-        <p id="periodo-detalle" class="ayuda"></p>
-        <div class="acciones">
-          <button type="button" class="boton-principal" id="boton-copiar">Copiar detalle</button>
-        </div>
-        <details class="ver-texto">
-          <summary>Ver el texto</summary>
-          <pre id="texto-detalle"></pre>
-        </details>
+      <details class="seccion-ajustes" data-modulo="deporte">
+        <summary>Deporte</summary>
+        <div class="objetivos-modulo" data-grupo="deporte"></div>
       </details>
 
-      <details class="seccion-ajustes">
-        <summary>Tabla de comidas</summary>
-        <p id="estado-tabla" class="ayuda"></p>
+      <details class="seccion-ajustes" data-modulo="comidas">
+        <summary>Comidas</summary>
+        <div class="objetivos-modulo" data-grupo="comidas"></div>
+        <div class="grupo-objetivos">
+          <h3>Tabla de comidas</h3>
+          <p id="estado-tabla" class="ayuda"></p>
         <div class="acciones">
           <label class="boton-secundario" for="archivo-tabla">Cargar CSV</label>
           <input id="archivo-tabla" type="file" accept=".csv,text/csv" hidden />
@@ -283,6 +311,24 @@
 Banana,1 unidad,105,1.3,27,0.4
 Arroz cocido,100 g,130,2.7,28,0.3</pre>
         </details>
+        </div>
+      </details>
+
+      <details class="seccion-ajustes" data-modulo="peso">
+        <summary>Peso</summary>
+        <div class="objetivos-modulo" data-grupo="peso"></div>
+        <p class="ayuda">La línea esperada arranca en el primer peso del año y va a ese ritmo hasta el objetivo.</p>
+      </details>
+
+      <details class="seccion-ajustes" data-modulo="tiempo">
+        <summary>Tiempo</summary>
+        <div class="objetivos-modulo" data-grupo="tiempo"></div>
+      </details>
+
+      <details class="seccion-ajustes" data-modulo="habitos">
+        <summary>Hábitos</summary>
+        <div id="habitos-editables"></div>
+        <p class="ayuda">La meta es de días por semana. Se marcan arriba de Anotar.</p>
       </details>
 
       <details class="seccion-ajustes">
@@ -307,6 +353,7 @@ Arroz cocido,100 g,130,2.7,28,0.3</pre>
     <!-- ============ Pestañas, abajo para usarla con una mano ============ -->
     <nav class="pestanas" aria-label="Secciones">
       <button type="button" data-ir="anotar" aria-current="page">Anotar</button>
+      <button type="button" data-ir="tareas">Tareas</button>
       <button type="button" data-ir="registros">Registros</button>
     </nav>
   </body>
