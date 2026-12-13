@@ -1,6 +1,6 @@
-# Registrador
+# HaveIt
 
-Una app web para anotar desde el celular lo que pasa en el día: **ingresos y egresos**,
+HaveIt (suena a *have it* y a *habit*) es una app web para anotar desde el celular lo que pasa en el día: **ingresos y egresos**,
 deporte, tiempo y comidas. Funciona sin internet y guarda todo en el celular.
 
 > Nació como herramienta personal: el objetivo es que anotar sea más fácil que olvidarse.
@@ -53,6 +53,8 @@ revisó conmigo antes de pasar a la siguiente.
 | Texto libre y voz | Escribir o dictar una frase y que la app la entienda | Postergado |
 
 ## Stack
+
+Se llamaba Registrador: el repo y la dirección conservan ese nombre por ahora.
 
 HTML, CSS y JavaScript, sin dependencias. Tipos con JSDoc y `// @ts-check`.
 Publicado con GitHub Pages.

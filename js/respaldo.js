@@ -48,10 +48,10 @@ export function armarRespaldo(registros, momento, { guardados = [], alimentos = 
 
 /**
  * @param {string} momento como lo da momentoLocal()
- * @returns {string} por ejemplo "registrador-respaldo-2026-11-01.json"
+ * @returns {string} por ejemplo "haveit-respaldo-2026-11-01.json"
  */
 export function nombreDelRespaldo(momento) {
-  return `registrador-respaldo-${momento.slice(0, 10)}.json`;
+  return `haveit-respaldo-${momento.slice(0, 10)}.json`;
 }
 
 /**
@@ -70,7 +70,7 @@ export function leerRespaldo(texto) {
     respaldo = null;
   }
   if (!respaldo || respaldo.app !== APP || !Array.isArray(respaldo.registros)) {
-    throw new Error('Ese archivo no es un respaldo del registrador. No se importó nada.');
+    throw new Error('Ese archivo no es un respaldo de HaveIt. No se importó nada.');
   }
   if (respaldo.version > VERSION) {
     throw new Error(

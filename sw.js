@@ -7,7 +7,7 @@
 // marino-*.png). Chrome en Android guarda el ícono de la app instalada y sólo lo cambia si ve
 // en el manifiesto un ícono distinto.
 
-const VERSION = 'registrador-v9';
+const VERSION = 'registrador-v10';
 
 const ARCHIVOS = [
   './',
@@ -52,7 +52,7 @@ self.addEventListener('install', (evento) => {
   );
 });
 
-// Al activarse: borrar las copias de versiones viejas. Sólo las del registrador, porque todas
+// Al activarse: borrar las copias de versiones viejas. Sólo las de esta app (el prefijo es su nombre viejo), porque todas
 // las apps de brunenjere.github.io comparten el mismo lugar.
 self.addEventListener('activate', (evento) => {
   evento.waitUntil(

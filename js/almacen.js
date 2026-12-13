@@ -9,7 +9,8 @@ import { normalizar } from './textos.js';
 //
 // localStorage guarda sólo texto, con una clave. Toda la lista de registros se guarda como un
 // solo texto JSON bajo esta clave. Lleva prefijo porque todos los repos publicados en
-// brunenjere.github.io comparten el mismo localStorage.
+// brunenjere.github.io comparten el mismo localStorage. El prefijo es el nombre de antes de la
+// app (Registrador): se dejó así para no mudar los datos que ya están en el celular.
 export const CLAVE = 'registrador:v1:registros';
 
 // Cuándo se descargó el último respaldo, para recordar hacerlo una vez por semana.

@@ -56,7 +56,7 @@ test('un respaldo de la versión 1 se sigue leyendo: sin guardados y sin tabla',
 });
 
 test('nombreDelRespaldo lleva la fecha', () => {
-  assert.equal(nombreDelRespaldo(MOMENTO), 'registrador-respaldo-2026-11-01.json');
+  assert.equal(nombreDelRespaldo(MOMENTO), 'haveit-respaldo-2026-11-01.json');
 });
 
 test('leerRespaldo rechaza lo que no es un respaldo del registrador', () => {

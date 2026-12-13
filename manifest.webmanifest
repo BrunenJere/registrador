@@ -1,6 +1,6 @@
 {
-  "name": "Registrador",
-  "short_name": "Registrador",
+  "name": "HaveIt",
+  "short_name": "HaveIt",
   "description": "Anotar ingresos y egresos desde el celular, sin internet.",
   "lang": "es-AR",
   "start_url": "./",
