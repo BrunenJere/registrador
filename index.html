@@ -277,6 +277,13 @@
         <p class="error" id="error-modulos"></p>
       </section>
 
+      <!-- Cómo sale Copiar detalle (§21): el resumen legible o todo lo anotado, para pasarlo a otra herramienta. -->
+      <details class="seccion-ajustes">
+        <summary>Copiar detalle</summary>
+        <div class="opciones segmentado" id="opciones-formato-copia" role="radiogroup" aria-label="Formato de copia"></div>
+        <p class="ayuda" id="ayuda-formato-copia"></p>
+      </details>
+
       <!-- Cada módulo junta todo lo suyo. Sólo se ven los prendidos. Los objetivos se guardan solos. -->
       <details class="seccion-ajustes" data-modulo="plata">
         <summary>Plata</summary>
@@ -339,6 +346,10 @@ Arroz cocido,100 g,130,2.7,28,0.3</pre>
           <label class="boton-secundario" for="archivo-respaldo">Importar respaldo</label>
           <input id="archivo-respaldo" type="file" accept="application/json,.json" hidden />
         </div>
+        <div class="acciones">
+          <button type="button" class="boton-secundario" id="boton-csv-plata">Descargar la plata en CSV</button>
+        </div>
+        <p class="ayuda">Toda la plata anotada, para abrirla en una hoja de cálculo.</p>
       </details>
 
       <!-- Sólo aparece si hay textos guardados con los acentos rotos -->

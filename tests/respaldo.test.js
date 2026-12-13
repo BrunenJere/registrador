@@ -47,12 +47,12 @@ test('armarRespaldo y leerRespaldo van y vuelven sin perder nada', () => {
   assert.equal(contenido.app, 'registrador');
   assert.equal(contenido.version, 2);
   assert.equal(contenido.fecha, MOMENTO);
-  assert.deepEqual(leerRespaldo(texto), { registros, guardados: [GUARDADO], alimentos: [ALIMENTO], objetivos: null, listas: null, habitos: [], modulos: null, tareas: [] });
+  assert.deepEqual(leerRespaldo(texto), { registros, guardados: [GUARDADO], alimentos: [ALIMENTO], objetivos: null, listas: null, habitos: [], modulos: null, tareas: [], preferencias: null });
 });
 
 test('un respaldo de la versión 1 se sigue leyendo: sin guardados y sin tabla', () => {
   const texto = JSON.stringify({ app: 'registrador', version: 1, fecha: MOMENTO, registros: [registro('a')] });
-  assert.deepEqual(leerRespaldo(texto), { registros: [registro('a')], guardados: [], alimentos: null, objetivos: null, listas: null, habitos: [], modulos: null, tareas: [] });
+  assert.deepEqual(leerRespaldo(texto), { registros: [registro('a')], guardados: [], alimentos: null, objetivos: null, listas: null, habitos: [], modulos: null, tareas: [], preferencias: null });
 });
 
 test('nombreDelRespaldo lleva la fecha', () => {
@@ -135,8 +135,8 @@ test('importar el mismo respaldo dos veces no duplica nada', async () => {
   const almacen = crearAlmacen(storage);
   const archivo = new Blob([armarRespaldo([registro('a'), registro('b')], MOMENTO)]);
 
-  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 2, actualizados: 0, sin_cambios: 0, guardados: 0, tabla: false, objetivos: false, listas: false, habitos: false, modulos: false, tareas: 0 });
-  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 0, actualizados: 0, sin_cambios: 2, guardados: 0, tabla: false, objetivos: false, listas: false, habitos: false, modulos: false, tareas: 0 });
+  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 2, actualizados: 0, sin_cambios: 0, guardados: 0, tabla: false, objetivos: false, listas: false, habitos: false, modulos: false, tareas: 0, preferencias: false });
+  assert.deepEqual(await importarRespaldo(archivo, almacen), { agregados: 0, actualizados: 0, sin_cambios: 2, guardados: 0, tabla: false, objetivos: false, listas: false, habitos: false, modulos: false, tareas: 0, preferencias: false });
   assert.equal(almacen.leerTodos().length, 2);
 });
 
@@ -235,4 +235,16 @@ test('las tareas viajan en el respaldo y se unen por id', async () => {
   assert.equal((await importarRespaldo(archivo, almacen)).tareas, 0); // no duplica
   // Un respaldo sin tareas (anterior a §19) se importa igual.
   assert.deepEqual(leerRespaldo(JSON.stringify({ app: 'registrador', version: 2, registros: [] })).tareas, []);
+});
+
+test('el formato de Copiar detalle viaja en el respaldo y se toma sólo si en el celular nunca se eligió', async () => {
+  const archivo = new Blob([armarRespaldo([], MOMENTO, { preferencias: { formatoCopia: 'detallado' } })]);
+  const vacio = crearAlmacen(storageFalso());
+  assert.equal((await importarRespaldo(archivo, vacio)).preferencias, true);
+  assert.deepEqual(vacio.leerPreferencias(), { formatoCopia: 'detallado' });
+
+  const propio = crearAlmacen(storageFalso());
+  propio.guardarPreferencias({ formatoCopia: 'resumen' });
+  assert.equal((await importarRespaldo(archivo, propio)).preferencias, false);
+  assert.deepEqual(propio.leerPreferencias(), { formatoCopia: 'resumen' });
 });

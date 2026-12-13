@@ -1604,6 +1604,28 @@ export function dibujarCopiarDetalle(vista, texto) {
   $('texto-detalle').textContent = texto;
 }
 
+const AYUDA_FORMATO = {
+  resumen: 'Lo mismo que dicen las tarjetas de Registros, en texto.',
+  detallado: 'Todo lo anotado, con la plata en filas CSV y títulos de Markdown: para pasarlo a otra herramienta.',
+};
+
+/**
+ * El formato de Copiar detalle en los ajustes (§21).
+ *
+ * @param {'resumen' | 'detallado'} formato
+ * @param {(formato: string) => void} alCambiar
+ */
+export function dibujarFormatoCopia(formato, alCambiar) {
+  const ayuda = (/** @type {string} */ f) => {
+    $('ayuda-formato-copia').textContent = AYUDA_FORMATO[/** @type {'resumen' | 'detallado'} */ (f)];
+  };
+  dibujarOpciones($('opciones-formato-copia'), ['resumen', 'detallado'], formato, (f) => {
+    ayuda(f);
+    alCambiar(f);
+  });
+  ayuda(formato);
+}
+
 // ---------- Configuración ----------
 
 /**

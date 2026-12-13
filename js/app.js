@@ -5,7 +5,7 @@ import { crearAlmacen, pedirPersistencia } from './almacen.js';
 import { agregarALista, completarListas, conValor, quitarDeLista } from './categorias.js';
 import { alimentosAnotados, resumenDeComida, totalesDeComida } from './comidas.js';
 import { formatearRitmo, nombresDeEjercicios, resumenDeSesion, segundosPorKm, ultimaSesionDeFuerza } from './deporte.js';
-import { textoDeDetalle } from './exportar.js';
+import { completarPreferencias, csvDePlata, nombreDelCSV, textoDeDetalle, textoDeResumen } from './exportar.js';
 import { hoyLocal, lunesDe, momentoLocal, periodoDe, sumarDias } from './fechas.js';
 import { buscarGuardado, guardadosDe } from './guardados.js';
 import { agregarHabito, buscarHecho, cambiarMeta, quitarHabito, resumenDeHabitos } from './habitos.js';
@@ -14,7 +14,7 @@ import { leerEntero, leerMonto } from './numeros.js';
 import { OBJETIVOS, completarObjetivos, leerObjetivo, metaDelPeriodo } from './objetivos.js';
 import { pesosAnotados, resumenDePeso } from './peso.js';
 import { diasEntre, repartoDeMacros, resumenDelAnio, resumenDelPeriodo } from './panel.js';
-import { descargarRespaldo, importarRespaldo } from './respaldo.js';
+import { descargarArchivo, descargarRespaldo, importarRespaldo } from './respaldo.js';
 import { agregarTarea, atrasadas, borrarTarea, cambiarTarea, pasarAHoy, resumenDeTareas, tareasDeLaSemana, tareasDelDia, tareasSinFecha, tildarTarea } from './tareas.js';
 import { ultimoMedio } from './resumen.js';
 import { leerTextoDeArchivo, repararAcentosEnDatos } from './textos.js';
@@ -30,6 +30,7 @@ import {
   conectarMenuClase,
   dibujarConfiguracion,
   dibujarCopiarDetalle,
+  dibujarFormatoCopia,
   dibujarCuandoTarea,
   dibujarDetalle,
   dibujarFormulario,
@@ -925,15 +926,39 @@ function alBorrar(/** @type {string} */ id) {
 
 // ---------- Configuración ----------
 
-/** El período de Copiar detalle: el que se está mirando en Registros (§19). */
-function periodoDetalle() {
-  return periodoDe(estado.vista, leerFechaRegistros() || hoyLocal());
+/** El formato de Copiar detalle guardado (§21): resumen, si nunca se eligió. */
+function preferencias() {
+  try {
+    return completarPreferencias(almacen.leerPreferencias());
+  } catch (error) {
+    avisarError(error);
+    return completarPreferencias(null);
+  }
 }
 
-/** Copiar detalle: copia todo lo del período que se mira, de los módulos prendidos. */
+/** Elegir el formato de Copiar detalle en los ajustes: se guarda al tocarlo. */
+function alCambiarFormatoCopia(/** @type {string} */ formato) {
+  try {
+    almacen.guardarPreferencias(completarPreferencias({ ...preferencias(), formatoCopia: formato }));
+  } catch (error) {
+    avisarError(error);
+  }
+  refrescar();
+}
+
+/**
+ * El texto de Copiar detalle, en el formato elegido, de lo que se mira en Registros.
+ *
+ * @param {ReturnType<typeof datosDelPanel>} datos
+ */
+function textoDeCopia(datos) {
+  if (preferencias().formatoCopia === 'resumen') return textoDeResumen(datos);
+  return textoDeDetalle(registrosQueSeVen(), datos.desde, datos.hasta, momentoLocal(), modulos().tareas ? tareas() : []);
+}
+
+/** Copiar detalle: copia lo del período que se mira, de los módulos prendidos. */
 async function alCopiar() {
-  const { desde, hasta } = periodoDetalle();
-  const texto = textoDeDetalle(registrosQueSeVen(), desde, hasta, momentoLocal(), modulos().tareas ? tareas() : []);
+  const texto = textoDeCopia(datosDelPanel());
   try {
     await navigator.clipboard.writeText(texto);
     mostrarAviso('Copiado.');
@@ -953,6 +978,7 @@ function alDescargar() {
       habitos: almacen.leerHabitos(),
       modulos: almacen.leerModulos(),
       tareas: almacen.leerTareas(),
+      preferencias: almacen.leerPreferencias(),
     });
     almacen.guardarUltimoRespaldo();
   } catch (error) {
@@ -960,6 +986,17 @@ function alDescargar() {
   }
   refrescar();
   refrescarAjustes();
+}
+
+/** Descargar toda la plata en CSV, para una hoja de cálculo (§21). */
+function alDescargarCSV() {
+  const plata = leerRegistros().filter((r) => r.clase === 'finanza' && !r.anulado);
+  if (plata.length === 0) {
+    avisarError(new Error('Todavía no hay plata anotada.'));
+    return;
+  }
+  // La marca BOM al principio hace que Excel lea bien los acentos.
+  descargarArchivo('\uFEFF' + csvDePlata(plata), nombreDelCSV(momentoLocal()), 'text/csv');
 }
 
 /** Importar respaldo: une el archivo elegido con lo guardado. */
@@ -970,7 +1007,7 @@ async function alImportar(/** @type {Event} */ evento) {
   if (!archivo) return;
   try {
     const r = await importarRespaldo(archivo, almacen);
-    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : '', r.objetivos ? 'los objetivos' : '', r.listas ? 'las categorías y los medios' : '', r.habitos ? 'los hábitos' : '', r.modulos ? 'los módulos' : '', r.tareas > 0 ? `${r.tareas} ${r.tareas === 1 ? 'tarea' : 'tareas'}` : ''].filter(Boolean);
+    const extras = [r.guardados > 0 ? `${r.guardados} guardados` : '', r.tabla ? 'la tabla de comidas' : '', r.objetivos ? 'los objetivos' : '', r.listas ? 'las categorías y los medios' : '', r.habitos ? 'los hábitos' : '', r.modulos ? 'los módulos' : '', r.preferencias ? 'el formato de copia' : '', r.tareas > 0 ? `${r.tareas} ${r.tareas === 1 ? 'tarea' : 'tareas'}` : ''].filter(Boolean);
     mostrarAviso(
       `Importado: ${r.agregados} nuevos, ${r.actualizados} actualizados, ${r.sin_cambios} sin cambios` +
         (extras.length > 0 ? `, y ${extras.join(' y ')}.` : '.'),
@@ -1044,8 +1081,20 @@ function objetivos() {
   }
 }
 
-/** Vuelve a dibujar Registros (los gráficos y la lista) con los datos guardados. */
+/** Vuelve a dibujar Registros (los gráficos, la lista y el texto de Copiar detalle). */
 function refrescar() {
+  const datos = datosDelPanel();
+  dibujarPanel(datos);
+  dibujarDetalle(estado.vista, datos.registros, resumir, acciones);
+  dibujarCopiarDetalle(estado.vista, textoDeCopia(datos));
+  redibujarFranja();
+}
+
+/**
+ * Todo lo que muestra Registros para el período que se mira: lo usan las tarjetas y el resumen de
+ * Copiar detalle (§21), así los dos dicen lo mismo.
+ */
+function datosDelPanel() {
   const m = modulos();
   // Lo de los módulos apagados no se ve (ni se copia), pero sigue guardado.
   const registros = registrosQueSeVen();
@@ -1095,7 +1144,7 @@ function refrescar() {
   };
 
   const comidas = estado.vista === 'día' ? resumen.comidas.total : resumen.comidas.promedio;
-  dibujarPanel({
+  return {
     vista: estado.vista,
     desde: periodo.desde,
     hasta: periodo.hasta,
@@ -1117,10 +1166,8 @@ function refrescar() {
     modulos: m,
     peso: resumenDePeso(registros, periodo.desde, periodo.hasta, { desde: o.pesoObjetivo, hasta: o.pesoObjetivoHasta, ritmo: o.ritmoPeso }),
     tareas: resumenDeTareas(listaDeTareas, periodo.desde, periodo.hasta),
-  });
-  dibujarDetalle(estado.vista, resumen.registros, resumir, acciones);
-  dibujarCopiarDetalle(estado.vista, textoDeDetalle(registros, periodo.desde, periodo.hasta, momentoLocal(), listaDeTareas));
-  redibujarFranja();
+    registros: resumen.registros,
+  };
 }
 
 /** Día | Semana | Mes | Año en Registros. */
@@ -1143,6 +1190,7 @@ function refrescarAjustes() {
     alimentosEnTabla: leerAlimentos().length,
     acentosRotos: repararAcentosEnDatos(datosConTexto()).cambios,
   });
+  dibujarFormatoCopia(preferencias().formatoCopia, alCambiarFormatoCopia);
 }
 
 /** Las categorías y los medios en los ajustes, con sus botones de agregar y quitar. */
@@ -1343,6 +1391,7 @@ function iniciar() {
   conectarAjustes(alAbrirAjustes);
   conectar('boton-copiar', 'click', alCopiar);
   conectar('boton-descargar', 'click', alDescargar);
+  conectar('boton-csv-plata', 'click', alDescargarCSV);
   conectar('archivo-respaldo', 'change', alImportar);
   conectar('archivo-tabla', 'change', alCargarTabla);
   conectar('boton-borrar-tabla', 'click', alBorrarTabla);

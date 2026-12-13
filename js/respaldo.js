@@ -1,6 +1,7 @@
 // @ts-check
 
 import { completarListas } from './categorias.js';
+import { completarPreferencias } from './exportar.js';
 import { momentoLocal } from './fechas.js';
 import { completarHabitos } from './habitos.js';
 import { completarModulos } from './modulos.js';
@@ -32,6 +33,7 @@ const VERSION = 2;
  * @property {import('./habitos.js').Habito[]} [habitos] la lista de hábitos
  * @property {Record<string, unknown> | null} [modulos] qué módulos están prendidos
  * @property {import('./tareas.js').Tarea[]} [tareas]
+ * @property {Record<string, unknown> | null} [preferencias] el formato de Copiar detalle (§21)
  */
 
 /**
@@ -42,8 +44,8 @@ const VERSION = 2;
  * @param {Extras} [extras]
  * @returns {string} el JSON, con sangría para que se pueda leer si se abre el archivo
  */
-export function armarRespaldo(registros, momento, { guardados = [], alimentos = [], objetivos = null, listas = null, habitos = [], modulos = null, tareas = [] } = {}) {
-  return JSON.stringify({ app: APP, version: VERSION, fecha: momento, registros, guardados, alimentos, objetivos, listas, habitos, modulos, tareas }, null, 2);
+export function armarRespaldo(registros, momento, { guardados = [], alimentos = [], objetivos = null, listas = null, habitos = [], modulos = null, tareas = [], preferencias = null } = {}) {
+  return JSON.stringify({ app: APP, version: VERSION, fecha: momento, registros, guardados, alimentos, objetivos, listas, habitos, modulos, tareas, preferencias }, null, 2);
 }
 
 /**
@@ -60,7 +62,7 @@ export function nombreDelRespaldo(momento) {
  * trae sólo registros: los guardados vienen vacíos y los alimentos, null (no trae tabla).
  *
  * @param {string} texto
- * @returns {{registros: import('./tipos.js').Registro[], guardados: import('./tipos.js').Guardado[], alimentos: import('./tipos.js').Alimento[] | null, objetivos: Record<string, unknown> | null, listas: Record<string, unknown> | null, habitos: import('./habitos.js').Habito[], modulos: Record<string, unknown> | null, tareas: import('./tareas.js').Tarea[]}}
+ * @returns {{registros: import('./tipos.js').Registro[], guardados: import('./tipos.js').Guardado[], alimentos: import('./tipos.js').Alimento[] | null, objetivos: Record<string, unknown> | null, listas: Record<string, unknown> | null, habitos: import('./habitos.js').Habito[], modulos: Record<string, unknown> | null, tareas: import('./tareas.js').Tarea[], preferencias: Record<string, unknown> | null}}
  */
 export function leerRespaldo(texto) {
   let respaldo;
@@ -110,7 +112,7 @@ export function leerRespaldo(texto) {
   const habitos = completarHabitos(respaldo.habitos);
   // Las tareas, igual: opcionales, y lo que venga mal se deja afuera.
   const tareas = completarTareas(respaldo.tareas);
-  return { registros: respaldo.registros, guardados, alimentos, objetivos: objeto(respaldo.objetivos), listas: objeto(respaldo.listas), habitos, modulos: objeto(respaldo.modulos), tareas };
+  return { registros: respaldo.registros, guardados, alimentos, objetivos: objeto(respaldo.objetivos), listas: objeto(respaldo.listas), habitos, modulos: objeto(respaldo.modulos), tareas, preferencias: objeto(respaldo.preferencias) };
 }
 
 /**
@@ -170,7 +172,7 @@ export function unirRegistros(actuales, delRespaldo) {
  *
  * @param {Blob} archivo el archivo elegido (File es un tipo de Blob)
  * @param {ReturnType<typeof import('./almacen.js').crearAlmacen>} almacen
- * @returns {Promise<{agregados: number, actualizados: number, sin_cambios: number, guardados: number, tabla: boolean, objetivos: boolean, listas: boolean, habitos: boolean, modulos: boolean, tareas: number}>}
+ * @returns {Promise<{agregados: number, actualizados: number, sin_cambios: number, guardados: number, tabla: boolean, objetivos: boolean, listas: boolean, habitos: boolean, modulos: boolean, tareas: number, preferencias: boolean}>}
  */
 export async function importarRespaldo(archivo, almacen) {
   const respaldo = leerRespaldo(leerTextoDeArchivo(new Uint8Array(await archivo.arrayBuffer())));
@@ -194,11 +196,14 @@ export async function importarRespaldo(archivo, almacen) {
   // Y con los módulos: se toman si en el celular nunca se eligieron.
   const modulos = respaldo.modulos !== null && almacen.leerModulos() === null;
   if (modulos) almacen.guardarModulos(completarModulos(respaldo.modulos));
+  // Y con las preferencias (§21).
+  const preferencias = respaldo.preferencias !== null && almacen.leerPreferencias() === null;
+  if (preferencias) almacen.guardarPreferencias(completarPreferencias(respaldo.preferencias));
   // Las tareas se unen por id, como los guardados: se suman las que faltan y las que ya están
   // quedan como están en el celular (pueden estar tildadas o movidas después del respaldo).
   const tareasUnidas = unirGuardados(almacen.leerTareas(), respaldo.tareas);
   if (tareasUnidas.agregados > 0) almacen.guardarTareas(tareasUnidas.guardados);
-  return { agregados, actualizados, sin_cambios, guardados: unidos.agregados, tabla, objetivos, listas, habitos, modulos, tareas: tareasUnidas.agregados };
+  return { agregados, actualizados, sin_cambios, guardados: unidos.agregados, tabla, objetivos, listas, habitos, modulos, tareas: tareasUnidas.agregados, preferencias };
 }
 
 /**
@@ -213,11 +218,23 @@ export async function importarRespaldo(archivo, almacen) {
  * @param {string} [momento] por defecto, ahora
  */
 export function descargarRespaldo(registros, extras = {}, momento = momentoLocal()) {
-  const blob = new Blob([armarRespaldo(registros, momento, extras)], { type: 'application/json' });
+  descargarArchivo(armarRespaldo(registros, momento, extras), nombreDelRespaldo(momento), 'application/json');
+}
+
+/**
+ * Descarga un archivo de texto en el celular (el respaldo, o el CSV de la plata). Sólo funciona en
+ * el navegador.
+ *
+ * @param {string} contenido
+ * @param {string} nombre
+ * @param {string} tipo por ejemplo "application/json"
+ */
+export function descargarArchivo(contenido, nombre, tipo) {
+  const blob = new Blob([contenido], { type: tipo });
   const url = URL.createObjectURL(blob);
   const enlace = document.createElement('a');
   enlace.href = url;
-  enlace.download = nombreDelRespaldo(momento);
+  enlace.download = nombre;
   enlace.click();
   // Se libera en el próximo ciclo, para no cortar la descarga que acaba de empezar.
   setTimeout(() => URL.revokeObjectURL(url), 0);

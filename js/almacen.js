@@ -32,6 +32,8 @@ export const CLAVE_HABITOS = 'registrador:v1:habitos';
 export const CLAVE_MODULOS = 'registrador:v1:modulos';
 // Las tareas (§19): una lista aparte, porque una tarea se mueve y se tilda; un registro ya pasó.
 export const CLAVE_TAREAS = 'registrador:v1:tareas';
+// Las preferencias (§21): por ahora, el formato de Copiar detalle.
+export const CLAVE_PREFERENCIAS = 'registrador:v1:preferencias';
 
 // Todas las operaciones siguen el mismo patrón: leer la lista entera, cambiarla y guardarla
 // entera. Con unos cientos de registros por mes es instantáneo, y es el patrón más simple de
@@ -327,6 +329,10 @@ export function crearAlmacen(storage = globalThis.localStorage) {
   const leerModulos = () => leerObjeto(CLAVE_MODULOS, 'Los módulos');
   /** @param {import('./modulos.js').Modulos} modulos */
   const guardarModulos = (modulos) => guardarObjeto(CLAVE_MODULOS, modulos);
+  /** Las preferencias guardadas, o null si nunca se guardaron (se completan con completarPreferencias). */
+  const leerPreferencias = () => leerObjeto(CLAVE_PREFERENCIAS, 'Las preferencias');
+  /** @param {import('./exportar.js').Preferencias} preferencias */
+  const guardarPreferencias = (preferencias) => guardarObjeto(CLAVE_PREFERENCIAS, preferencias);
 
   // ---------- Hábitos ----------
 
@@ -370,6 +376,8 @@ export function crearAlmacen(storage = globalThis.localStorage) {
     guardarListas,
     leerModulos,
     guardarModulos,
+    leerPreferencias,
+    guardarPreferencias,
     leerHabitos,
     guardarHabitos,
     leerTareas,

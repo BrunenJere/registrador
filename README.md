@@ -30,9 +30,9 @@ revisó conmigo antes de pasar a la siguiente.
   por semana: muestra si se va arriba o abajo de lo esperado y la línea del mes o del año.
 - Organiza tareas para un día, para la semana o sin fecha. Lo que no se hizo queda en
   "Atrasadas" hasta que se decide qué hacer con eso.
-- Copia el detalle de lo que se está mirando (un día, una semana, un mes o un año) como texto (la
-  plata, en filas CSV), y permite
-  descargar e importar un respaldo en JSON.
+- Copia como texto lo que se está mirando (un día, una semana, un mes o un año): un resumen
+  legible o, si se elige en los ajustes, todo lo anotado (la plata en filas CSV). La plata entera
+  se puede descargar en CSV, y todo se respalda e importa en un archivo JSON.
 - No usa IA: todo funciona con reglas propias, para que ande sin internet.
 
 ## Estado
