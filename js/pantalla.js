@@ -1594,14 +1594,30 @@ function itemDeLista({ registro, titulo, meta, derecha, claseDerecha, acciones, 
 const COPIAR = { día: 'Copiar el detalle del día', semana: 'Copiar el detalle de la semana', mes: 'Copiar el detalle del mes', año: 'Copiar el detalle del año' };
 
 /**
- * El botón de Copiar detalle dice qué copia, y "Ver el texto" muestra lo que se va a copiar.
+ * El botón de Copiar detalle dice qué copia, y "Ver el texto" muestra lo que se va a copiar. El
+ * de los ajustes dice además qué período se copia (el de la fecha elegida en Registros).
  *
  * @param {Vista} vista
  * @param {string} texto
+ * @param {string} desde "aaaa-mm-dd"
+ * @param {string} hasta "aaaa-mm-dd"
  */
-export function dibujarCopiarDetalle(vista, texto) {
+export function dibujarCopiarDetalle(vista, texto, desde, hasta) {
   $('boton-copiar').textContent = COPIAR[vista];
+  $('boton-copiar-ajustes').textContent = COPIAR[vista];
+  const periodo = nombreDelPeriodo(vista, desde, hasta);
+  $('periodo-copia').textContent = `Se copia: ${periodo.charAt(0).toLowerCase()}${periodo.slice(1)}. La fecha se cambia en Registros.`;
   $('texto-detalle').textContent = texto;
+}
+
+/**
+ * Día | Semana | Mes | Año en los ajustes, para elegir qué copiar: es la misma vista de Registros.
+ *
+ * @param {Vista} vista
+ * @param {(vista: Vista) => void} alCambiar
+ */
+export function dibujarPeriodoCopia(vista, alCambiar) {
+  dibujarOpciones($('opciones-periodo-copia'), ['día', 'semana', 'mes', 'año'], vista, (valor) => alCambiar(/** @type {Vista} */ (valor)));
 }
 
 const AYUDA_FORMATO = {

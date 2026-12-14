@@ -31,6 +31,7 @@ import {
   dibujarConfiguracion,
   dibujarCopiarDetalle,
   dibujarFormatoCopia,
+  dibujarPeriodoCopia,
   dibujarCuandoTarea,
   dibujarDetalle,
   dibujarFormulario,
@@ -1086,7 +1087,7 @@ function refrescar() {
   const datos = datosDelPanel();
   dibujarPanel(datos);
   dibujarDetalle(estado.vista, datos.registros, resumir, acciones);
-  dibujarCopiarDetalle(estado.vista, textoDeCopia(datos));
+  dibujarCopiarDetalle(estado.vista, textoDeCopia(datos), datos.desde, datos.hasta);
   redibujarFranja();
 }
 
@@ -1176,6 +1177,13 @@ function alCambiarVista(/** @type {'día' | 'semana' | 'mes' | 'año'} */ vista)
   refrescar();
 }
 
+/** Día | Semana | Mes | Año en Ajustes → Copiar detalle: cambia también la vista de Registros. */
+function alCambiarPeriodoCopia(/** @type {'día' | 'semana' | 'mes' | 'año'} */ vista) {
+  estado.vista = vista;
+  dibujarVistaRegistros(vista, leerFechaRegistros() || hoyLocal(), alCambiarVista);
+  refrescar();
+}
+
 // ---------- Ajustes ----------
 
 /** Todos los datos guardados con textos (registros, guardados y tabla), para revisar los acentos. */
@@ -1191,6 +1199,7 @@ function refrescarAjustes() {
     acentosRotos: repararAcentosEnDatos(datosConTexto()).cambios,
   });
   dibujarFormatoCopia(preferencias().formatoCopia, alCambiarFormatoCopia);
+  dibujarPeriodoCopia(estado.vista, alCambiarPeriodoCopia);
 }
 
 /** Las categorías y los medios en los ajustes, con sus botones de agregar y quitar. */
@@ -1390,6 +1399,7 @@ function iniciar() {
   conectar('boton-acentos', 'click', alArreglarAcentos);
   conectarAjustes(alAbrirAjustes);
   conectar('boton-copiar', 'click', alCopiar);
+  conectar('boton-copiar-ajustes', 'click', alCopiar);
   conectar('boton-descargar', 'click', alDescargar);
   conectar('boton-csv-plata', 'click', alDescargarCSV);
   conectar('archivo-respaldo', 'change', alImportar);
